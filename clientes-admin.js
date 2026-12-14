@@ -4,6 +4,8 @@
 // Usa las variables globales de admin.html: sb (Supabase) y orders.
 // =====================================================================
 (function () {
+  // Los pedidos pueden tener código numérico o uuid: se muestra corto
+  const corto = (id) => { const s = String(id ?? ""); return /^\d+$/.test(s) ? s : s.slice(0, 8); };
   const TIPOS = {
     detal:       { nombre: "Detal",       clase: "bg-stone-100 text-stone-700 border-stone-200" },
     mayorista:   { nombre: "Mayorista",   clase: "bg-pink-100 text-pink-800 border-pink-200" },
@@ -154,7 +156,7 @@
       const est = window.PedidosAdmin ? window.PedidosAdmin.ESTADOS.find(x => x.id === (o.estado_pedido || "pendiente")) : null;
       return `
         <button type="button" data-abrir-pedido="${esc(o.id)}" class="w-full text-left flex items-center gap-3 p-2 rounded-lg hover:bg-[#fdf3f8] border border-stone-100">
-          <span class="font-mono text-stone-400">#${esc(o.id)}</span>
+          <span class="font-mono text-stone-400">#${esc(corto(o.id))}</span>
           <span class="text-stone-500 whitespace-nowrap">${fechaCorta(fechaDe(o))}</span>
           <span class="flex-1 truncate text-stone-700">${esc(items) || "-"}</span>
           ${est ? `<span class="px-2 py-0.5 rounded-full border text-[10px] font-bold ${est.clase}">${est.nombre}</span>` : ""}

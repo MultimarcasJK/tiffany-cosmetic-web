@@ -4,6 +4,8 @@
 // Usa las variables globales de admin.html: sb y orders.
 // =====================================================================
 (function () {
+  // Los pedidos pueden tener código numérico o uuid: se muestra corto
+  const corto = (id) => { const s = String(id ?? ""); return /^\d+$/.test(s) ? s : s.slice(0, 8); };
   const METODOS = ["Transferencia Banco Pichincha", "DeUna", "Transferencia Banco Guayaquil", "Efectivo", "Contra entrega", "Otro"];
   let pagos = [];
   let porPedido = {};
@@ -97,10 +99,10 @@
           ${filas.map(o => {
             const dias = Math.floor((ahora - fechaDe(o)) / 86400000);
             const wa = waNumero(telefonoDe(o));
-            const msg = encodeURIComponent(`Hola ${o.nombre_cliente || ""} 💕, te escribimos de Tiffany Cosmetic. Te recordamos que tu pedido #${o.id} tiene un saldo pendiente de ${dinero(saldoDe(o))}. ¡Gracias por tu compra! ✨`);
+            const msg = encodeURIComponent(`Hola ${o.nombre_cliente || ""} 💕, te escribimos de Tiffany Cosmetic. Te recordamos que tu pedido #${corto(o.id)} tiene un saldo pendiente de ${dinero(saldoDe(o))}. ¡Gracias por tu compra! ✨`);
             return `
               <tr class="hover:bg-stone-50/80">
-                <td class="py-2.5 px-4"><button type="button" data-cobro-ver-pedido="${esc(o.id)}" class="font-mono text-pink-700 hover:underline">#${esc(o.id)}</button>
+                <td class="py-2.5 px-4"><button type="button" data-cobro-ver-pedido="${esc(o.id)}" class="font-mono text-pink-700 hover:underline">#${esc(corto(o.id))}</button>
                   <div class="text-[10px] text-stone-400">${corta(fechaDe(o))} · ${esc(o.estado_pedido || "pendiente")}</div></td>
                 <td class="py-2.5 px-4 font-bold text-stone-900">${esc(o.nombre_cliente || "Cliente")}<div class="text-[10px] font-normal text-stone-500">${esc(o.ciudad_cliente || "")}</div></td>
                 <td class="py-2.5 px-4 text-right">${dinero(o.total_pagar)}</td>
@@ -147,7 +149,7 @@
           ${filas.map(p => `
             <tr class="hover:bg-stone-50/80">
               <td class="py-2.5 px-4 text-stone-500 whitespace-nowrap">${corta(p.fecha)}</td>
-              <td class="py-2.5 px-4"><button type="button" data-cobro-ver-pedido="${esc(p.pedido_id)}" class="font-mono text-pink-700 hover:underline">#${esc(p.pedido_id)}</button></td>
+              <td class="py-2.5 px-4"><button type="button" data-cobro-ver-pedido="${esc(p.pedido_id)}" class="font-mono text-pink-700 hover:underline">#${esc(corto(p.pedido_id))}</button></td>
               <td class="py-2.5 px-4 font-semibold">${esc(nombres[p.pedido_id] || "-")}</td>
               <td class="py-2.5 px-4">${esc(p.metodo)}</td>
               <td class="py-2.5 px-4 text-stone-500 max-w-xs truncate">${esc([p.referencia, p.nota].filter(Boolean).join(" · "))}</td>
@@ -193,7 +195,7 @@
           <button type="submit" id="pagoGuardar" class="px-4 py-2 bg-pink-600 hover:bg-pink-700 text-white rounded-lg font-bold">Guardar pago</button>
         </div>
       </form>`;
-    document.getElementById("pagoModalTitulo").textContent = `Registrar pago · Pedido #${o.id} · ${o.nombre_cliente || "Cliente"}`;
+    document.getElementById("pagoModalTitulo").textContent = `Registrar pago · Pedido #${corto(o.id)} · ${o.nombre_cliente || "Cliente"}`;
     document.getElementById("pagoForm").addEventListener("submit", (ev) => guardarPago(ev, o));
     document.getElementById("pagoModal").classList.remove("hidden");
     if (window.lucide) window.lucide.createIcons();
@@ -248,7 +250,7 @@
 
   async function borrarPago(id) {
     const p = pagos.find(x => String(x.id) === String(id));
-    if (!p || !confirm(`¿Eliminar el pago de ${dinero(p.monto)} del pedido #${p.pedido_id}?`)) return;
+    if (!p || !confirm(`¿Eliminar el pago de ${dinero(p.monto)} del pedido #${corto(p.pedido_id)}?`)) return;
     const { error } = await sb.from("pagos").delete().eq("id", p.id);
     if (error) { alert("No se pudo eliminar: " + error.message); return; }
     if (p.comprobante) await sb.storage.from("comprobantes").remove([p.comprobante]);

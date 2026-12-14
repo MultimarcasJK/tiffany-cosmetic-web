@@ -4,6 +4,8 @@
 // Usa las variables globales de admin.html: sb (Supabase), orders, products.
 // =====================================================================
 (function () {
+  // Los pedidos pueden tener código numérico o uuid: se muestra corto
+  const corto = (id) => { const s = String(id ?? ""); return /^\d+$/.test(s) ? s : s.slice(0, 8); };
   const ESTADOS = [
     { id: "pendiente",  nombre: "Pendiente",  clase: "bg-amber-100 text-amber-800 border-amber-200" },
     { id: "confirmado", nombre: "Confirmado", clase: "bg-sky-100 text-sky-800 border-sky-200" },
@@ -112,7 +114,7 @@
       const opciones = ESTADOS.map(e => `<option value="${e.id}" ${e.id === (o.estado_pedido || "pendiente") ? "selected" : ""}>${e.nombre}</option>`).join("");
       return `
         <tr class="hover:bg-stone-50/80 transition-colors ${o.estado_pedido === "cancelado" ? "opacity-50" : ""}">
-          <td class="py-2.5 px-4 font-mono text-stone-500">#${esc(o.id)}</td>
+          <td class="py-2.5 px-4 font-mono text-stone-500">#${esc(corto(o.id))}</td>
           <td class="py-2.5 px-4 whitespace-nowrap text-stone-500 text-[11px]">${esc(fechaCorta(fechaDe(o)))}</td>
           <td class="py-2.5 px-4 font-bold text-stone-900">
             <div>${esc(o.nombre_cliente || "Cliente")}${origen}</div>
@@ -152,7 +154,7 @@
     const o = orders.find(x => String(x.id) === String(id));
     if (!o || !sb) return;
     const anterior = o.estado_pedido || "pendiente";
-    if (nuevo === "cancelado" && !confirm(`¿Cancelar el pedido #${id} de ${o.nombre_cliente || "cliente"}?`)) {
+    if (nuevo === "cancelado" && !confirm(`¿Cancelar el pedido #${corto(id)} de ${o.nombre_cliente || "cliente"}?`)) {
       if (selectEl) selectEl.value = anterior;
       return;
     }
@@ -174,7 +176,7 @@
     const tel = telefonoDe(o);
     const wa = linkWhatsApp(tel);
     const items = itemsDe(o);
-    document.getElementById("odTitle").innerHTML = `Pedido #${esc(o.id)} ${badgeEstado(o)}`;
+    document.getElementById("odTitle").innerHTML = `Pedido #${esc(corto(o.id))} ${badgeEstado(o)}`;
 
     const filas = items.map(i => `
       <tr>
@@ -244,7 +246,7 @@
       setTimeout(() => { ev.target.textContent = "Guardar notas"; }, 1500);
     });
     document.getElementById("odBorrar").addEventListener("click", async () => {
-      if (!confirm(`¿Eliminar para siempre el pedido #${o.id}? Si solo no se concretó, mejor márcalo como Cancelado.`)) return;
+      if (!confirm(`¿Eliminar para siempre el pedido #${corto(o.id)}? Si solo no se concretó, mejor márcalo como Cancelado.`)) return;
       const { error } = await sb.from("pedidos").delete().eq("id", o.id);
       if (error) { alert("No se pudo eliminar: " + error.message); return; }
       orders = orders.filter(x => x !== o);
