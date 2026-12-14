@@ -70,12 +70,12 @@
       if (p.cuenta_id == null) return;
       out.push({ dia: diaDe(p.fecha), hora: horaDe(p.fecha), cuenta: p.cuenta_id, monto: r2(p.monto), clase: "cobro", op: r2(p.monto) < 0 ? "Devolución" : "Cobro de pedido", ref: p.referencia || "",
         concepto: `Cobro pedido #${corto(p.pedido_id)}`, detalle: [nombresPedido[p.pedido_id], p.metodo].filter(Boolean).join(" · "),
-        pedido: p.pedido_id, orden: p.id });
+        pedido: p.pedido_id, pago: p.id, orden: p.id });
     });
     gastos.forEach(g => {
       if (g.cuenta_id == null) return;
       out.push({ dia: diaDe(g.fecha), hora: horaReg(g, g.fecha), cuenta: g.cuenta_id, monto: -r2(g.monto), clase: "gasto", op: "Gasto", ref: "",
-        concepto: `Gasto · ${g.categoria || "Otros"}`, detalle: g.descripcion || "", orden: g.id });
+        concepto: `Gasto · ${g.categoria || "Otros"}`, detalle: g.descripcion || "", gasto: g.id, orden: g.id });
     });
     movs.forEach(x => {
       const dia = diaDe(x.fecha), hora = horaReg(x, x.fecha), ref = "";
@@ -211,7 +211,7 @@
         <td class="py-2.5 px-4 text-right font-bold text-emerald-700">${e.monto > 0 ? dinero(e.monto) : ""}</td>
         <td class="py-2.5 px-4 text-right font-bold text-red-600">${e.monto < 0 ? dinero(-e.monto) : ""}</td>
         ${cuenta ? `<td class="py-2.5 px-4 text-right font-semibold ${e.saldo < 0 ? "text-red-600" : "text-stone-800"}">${dinero(e.saldo)}</td>` : ""}
-        <td class="py-2.5 px-4 text-right">${e.mov != null ? `<button type="button" data-borrar-mov="${esc(e.mov)}" class="px-2 py-1 text-red-600 hover:bg-red-50 rounded-lg font-bold" title="Eliminar movimiento">✕</button>` : ""}</td>
+        <td class="py-2.5 px-4 text-right whitespace-nowrap">${e.mov != null ? `<button type="button" data-est-editar-mov="${esc(e.mov)}" class="px-2 py-1 text-stone-500 hover:bg-stone-100 rounded-lg font-bold" title="Editar">✎</button><button type="button" data-borrar-mov="${esc(e.mov)}" class="px-2 py-1 text-red-600 hover:bg-red-50 rounded-lg font-bold" title="Eliminar movimiento">✕</button>` : ""}</td>
       </tr>`).join("") + inicio;
     document.getElementById("cuentasMovsHead").innerHTML = `<tr><th class="py-3 px-4">Fecha</th>${cuenta ? "" : `<th class="py-3 px-4">Cuenta</th>`}<th class="py-3 px-4">Concepto</th><th class="py-3 px-4">Detalle</th><th class="py-3 px-4 text-right">Entra</th><th class="py-3 px-4 text-right">Sale</th>${cuenta ? `<th class="py-3 px-4 text-right">Saldo</th>` : ""}<th class="py-3 px-4"></th></tr>`;
   }
@@ -311,21 +311,22 @@
     await cargar();
   }
 
-  function abrirMovimiento(tipo = "ingreso") {
+  function abrirMovimiento(tipo = "ingreso", mov = null) {
     if (!listo) { alert("Primero corre fase6_cuentas.sql en Supabase."); return; }
     if (!activas().length) { alert("Primero crea una cuenta."); return; }
-    const origen = seleccion !== "todas" ? seleccion : activas()[0].id;
+    if (mov) tipo = mov.tipo;
+    const origen = mov ? mov.cuenta_id : seleccion !== "todas" ? seleccion : activas()[0].id;
     const botones = [["ingreso", "Depósito / ingreso"], ["retiro", "Retiro / salida"], ["transferencia", "Transferencia"]];
-    abrirModal("Movimiento de dinero", `
+    abrirModal(mov ? "Editar movimiento" : "Movimiento de dinero", `
       <form id="movForm" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div class="sm:col-span-2 flex bg-stone-100 rounded-xl p-1 gap-1">
           ${botones.map(([v, t]) => `<label class="flex-1"><input type="radio" name="tipo" value="${v}" ${v === tipo ? "checked" : ""} class="peer sr-only"><span class="block text-center py-2 rounded-lg cursor-pointer font-bold text-stone-600 peer-checked:bg-white peer-checked:text-[#ca305a] peer-checked:shadow">${t}</span></label>`).join("")}
         </div>
         ${campo(`<span data-etq-origen>Cuenta</span>`, `<select name="cuenta_id" class="${inp}">${opcionesHtml(origen, "")}</select>`)}
-        ${campo("Hacia la cuenta", `<select name="cuenta_destino_id" class="${inp}">${opcionesHtml(activas().find(c => String(c.id) !== String(origen))?.id, "")}</select>`, "destino")}
-        ${campo("Monto *", `<input name="monto" type="number" step="0.01" min="0.01" required class="${inp} text-right font-bold">`)}
-        ${campo("Fecha", `<input name="fecha" type="date" value="${iso(new Date())}" class="${inp}">`)}
-        ${campo("Descripción", `<input name="descripcion" placeholder="Ej.: depósito de lo vendido en el local, retiro para compras…" class="${inp}">`, "sm:col-span-2")}
+        ${campo("Hacia la cuenta", `<select name="cuenta_destino_id" class="${inp}">${opcionesHtml(mov && mov.cuenta_destino_id ? mov.cuenta_destino_id : activas().find(c => String(c.id) !== String(origen))?.id, "")}</select>`, "destino")}
+        ${campo("Monto *", `<input name="monto" type="number" step="0.01" min="0.01" required value="${mov ? r2(mov.monto).toFixed(2) : ""}" class="${inp} text-right font-bold">`)}
+        ${campo("Fecha", `<input name="fecha" type="date" value="${mov ? esc(diaDe(mov.fecha)) : iso(new Date())}" class="${inp}">`)}
+        ${campo("Descripción", `<input name="descripcion" value="${mov ? esc(mov.descripcion || "") : ""}" placeholder="Ej.: depósito de lo vendido en el local, retiro para compras…" class="${inp}">`, "sm:col-span-2")}
         <p class="sm:col-span-2 text-[11px] text-stone-500" data-ayuda></p>
         <div class="sm:col-span-2 flex justify-end"><button type="submit" class="px-4 py-2 bg-pink-600 hover:bg-pink-700 text-white rounded-lg font-bold">Guardar</button></div>
       </form>`);
@@ -343,10 +344,10 @@
     };
     form.addEventListener("change", actualizar);
     actualizar();
-    form.addEventListener("submit", guardarMovimiento);
+    form.addEventListener("submit", (ev) => guardarMovimiento(ev, mov));
   }
 
-  async function guardarMovimiento(ev) {
+  async function guardarMovimiento(ev, mov) {
     ev.preventDefault();
     const f = new FormData(ev.target);
     const tipo = f.get("tipo");
@@ -355,8 +356,10 @@
     if (tipo === "transferencia") {
       datos.cuenta_destino_id = Number(f.get("cuenta_destino_id"));
       if (!datos.cuenta_destino_id || datos.cuenta_destino_id === datos.cuenta_id) { alert("Elige dos cuentas distintas."); return; }
-    }
-    const { error } = await sb.from("movimientos_cuenta").insert([datos]);
+    } else datos.cuenta_destino_id = null;
+    const { error } = mov
+      ? await sb.from("movimientos_cuenta").update(datos).eq("id", mov.id)
+      : await sb.from("movimientos_cuenta").insert([datos]);
     if (error) { alert("No se pudo guardar: " + error.message); return; }
     cerrarModal();
     await cargar();
@@ -368,6 +371,71 @@
     const { error } = await sb.from("movimientos_cuenta").delete().eq("id", x.id);
     if (error) { alert("No se pudo eliminar: " + error.message); return; }
     await cargar();
+  }
+
+  // ---------- editar gastos y cobros desde Cuentas ----------
+  const CATEGORIAS_GASTO = ["Envíos", "Publicidad", "Empaques", "Compras varias", "Arriendo", "Servicios", "Sueldos", "Comisiones", "Otros"];
+  async function refrescarOtros() {
+    if (window.ReportesAdmin) window.ReportesAdmin.cargar();
+    if (window.CobrosAdmin) window.CobrosAdmin.cargar();
+  }
+
+  function abrirGasto(id) {
+    const g = gastos.find(x => String(x.id) === String(id));
+    if (!g) return;
+    const cats = [...new Set([g.categoria || "Otros", ...CATEGORIAS_GASTO])];
+    abrirModal("Editar gasto", `
+      <form id="gastoEditForm" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        ${campo("Fecha", `<input name="fecha" type="date" required value="${esc(diaDe(g.fecha))}" class="${inp}">`)}
+        ${campo("Categoría", `<select name="categoria" class="${inp}">${cats.map(c => `<option ${c === g.categoria ? "selected" : ""}>${esc(c)}</option>`).join("")}</select>`)}
+        ${campo("Descripción", `<input name="descripcion" value="${esc(g.descripcion || "")}" class="${inp}">`, "sm:col-span-2")}
+        ${campo("Salió de la cuenta", `<select name="cuenta_id" class="${inp}">${opcionesHtml(g.cuenta_id)}</select>`)}
+        ${campo("Monto *", `<input name="monto" type="number" step="0.01" min="0.01" required value="${r2(g.monto).toFixed(2)}" class="${inp} text-right font-bold">`)}
+        <div class="sm:col-span-2 flex justify-between items-center gap-2">
+          <button type="button" data-borrar-gasto-cta="${esc(g.id)}" class="px-3 py-2 text-red-600 hover:bg-red-50 rounded-lg font-bold">Eliminar gasto</button>
+          <button type="submit" class="px-4 py-2 bg-pink-600 hover:bg-pink-700 text-white rounded-lg font-bold">Guardar cambios</button>
+        </div>
+      </form>`);
+    document.getElementById("gastoEditForm").addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const f = new FormData(ev.target);
+      const cuenta_id = f.get("cuenta_id") ? Number(f.get("cuenta_id")) : null;
+      const datos = { fecha: f.get("fecha"), categoria: f.get("categoria"), descripcion: String(f.get("descripcion") || "").trim() || null,
+        monto: r2(f.get("monto")), cuenta_id, metodo: cuenta_id ? nombreDe(cuenta_id) : (g.metodo || "Otro") };
+      if (datos.monto <= 0) return;
+      const { error } = await sb.from("gastos").update(datos).eq("id", g.id);
+      if (error) { alert("No se pudo guardar: " + error.message); return; }
+      cerrarModal(); await cargar(); refrescarOtros();
+    });
+  }
+
+  async function borrarGasto(id) {
+    const g = gastos.find(x => String(x.id) === String(id));
+    if (!g || !confirm(`¿Eliminar el gasto de ${dinero(g.monto)} (${g.categoria})? También se quita de Gastos y Reportes.`)) return;
+    const { error } = await sb.from("gastos").delete().eq("id", g.id);
+    if (error) { alert("No se pudo eliminar: " + error.message); return; }
+    cerrarModal(); await cargar(); refrescarOtros();
+  }
+
+  function abrirPagoCuenta(id) {
+    const p = pagos.find(x => String(x.id) === String(id));
+    if (!p) return;
+    abrirModal(`Cobro del pedido #${corto(p.pedido_id)} · ${dinero(p.monto)}`, `
+      <form id="pagoCuentaForm" class="space-y-3">
+        ${campo("Entró a la cuenta", `<select name="cuenta_id" class="${inp}">${opcionesHtml(p.cuenta_id)}</select>`)}
+        <p class="text-[11px] text-stone-500 bg-[#fdf3f8] rounded-lg p-2">Aquí puedes cambiar la cuenta donde entró el dinero. Para cambiar el monto o eliminar el cobro hazlo en <b>Cobros</b>, porque eso cambia también el saldo del pedido.</p>
+        <div class="flex justify-between items-center gap-2">
+          <button type="button" data-cuenta-ver-pedido="${esc(p.pedido_id)}" class="px-3 py-2 bg-stone-100 hover:bg-stone-200 rounded-lg font-bold">Ver pedido</button>
+          <button type="submit" class="px-4 py-2 bg-pink-600 hover:bg-pink-700 text-white rounded-lg font-bold">Guardar</button>
+        </div>
+      </form>`);
+    document.getElementById("pagoCuentaForm").addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const v = new FormData(ev.target).get("cuenta_id");
+      const { error } = await sb.from("pagos").update({ cuenta_id: v ? Number(v) : null }).eq("id", p.id);
+      if (error) { alert("No se pudo guardar: " + error.message); return; }
+      cerrarModal(); await cargar(); refrescarOtros();
+    });
   }
 
   // ---------- estado de cuenta ----------
@@ -474,7 +542,12 @@
         <td class="py-2.5 px-3 text-right font-bold text-emerald-700 tabular-nums">${e.monto > 0 ? "+" + dinero(e.monto) : "–"}</td>
         <td class="py-2.5 px-3 text-right font-bold text-red-600 tabular-nums">${e.monto < 0 ? "−" + dinero(-e.monto) : "–"}</td>
         <td class="py-2.5 px-3 text-right font-extrabold tabular-nums ${e.saldo < 0 ? "text-red-600" : "text-stone-900"}">${dinero(e.saldo)}</td>
-      </tr>`).join("") : `<tr><td colspan="7" class="py-10 text-center text-stone-400">No hay movimientos con estos filtros.</td></tr>`;
+        <td class="py-2.5 px-2 text-right whitespace-nowrap">
+          ${e.mov != null ? `<button type="button" data-est-editar-mov="${esc(e.mov)}" class="p-1.5 rounded-lg text-stone-500 hover:text-stone-900 hover:bg-stone-100" title="Editar"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button><button type="button" data-borrar-mov="${esc(e.mov)}" class="p-1.5 rounded-lg text-red-500 hover:text-red-700 hover:bg-red-50" title="Eliminar"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>` : ""}
+          ${e.gasto != null ? `<button type="button" data-est-editar-gasto="${esc(e.gasto)}" class="p-1.5 rounded-lg text-stone-500 hover:text-stone-900 hover:bg-stone-100" title="Editar"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button><button type="button" data-borrar-gasto-cta="${esc(e.gasto)}" class="p-1.5 rounded-lg text-red-500 hover:text-red-700 hover:bg-red-50" title="Eliminar"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>` : ""}
+          ${e.pago != null ? `<button type="button" data-est-editar-pago="${esc(e.pago)}" class="p-1.5 rounded-lg text-stone-500 hover:text-stone-900 hover:bg-stone-100" title="Cambiar cuenta"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>` : ""}
+        </td>
+      </tr>`).join("") : `<tr><td colspan="8" class="py-10 text-center text-stone-400">No hay movimientos con estos filtros.</td></tr>`;
     if (window.lucide) window.lucide.createIcons();
   }
 
@@ -563,7 +636,7 @@
               <table class="w-full text-left text-xs">
                 <thead class="bg-[#fdf3f8] text-[#430b1b] border-b border-[#e9bfdf] uppercase tracking-wider text-[10px]">
                   <tr><th class="py-3 px-3">Fecha / hora</th><th class="py-3 px-3">Operación</th><th class="py-3 px-3">Descripción / detalle</th><th class="py-3 px-3">Referencia</th>
-                      <th class="py-3 px-3 text-right">Entradas (+)</th><th class="py-3 px-3 text-right">Salidas (−)</th><th class="py-3 px-3 text-right">Saldo resultante</th></tr>
+                      <th class="py-3 px-3 text-right">Entradas (+)</th><th class="py-3 px-3 text-right">Salidas (−)</th><th class="py-3 px-3 text-right">Saldo resultante</th><th class="py-3 px-2"></th></tr>
                 </thead>
                 <tbody id="estadoFilas" class="divide-y divide-stone-100"></tbody>
               </table>
@@ -584,7 +657,17 @@
       if (dr) { est.dir = dr.dataset.estDir; renderEstado(); return; }
       if (e.target.closest("#estadoOrden")) { est.orden = est.orden === "desc" ? "asc" : "desc"; renderEstado(); return; }
       if (e.target.closest("#estadoExcel")) { exportarEstado(); return; }
-      if (e.target.closest("#estadoImprimir")) imprimirEstado();
+      if (e.target.closest("#estadoImprimir")) { imprimirEstado(); return; }
+      const em = e.target.closest("[data-est-editar-mov]");
+      if (em) { abrirMovimiento(null, movs.find(m => String(m.id) === em.dataset.estEditarMov)); return; }
+      const eg = e.target.closest("[data-est-editar-gasto]");
+      if (eg) { abrirGasto(eg.dataset.estEditarGasto); return; }
+      const bg = e.target.closest("[data-borrar-gasto-cta]");
+      if (bg) { borrarGasto(bg.dataset.borrarGastoCta); return; }
+      const ep = e.target.closest("[data-est-editar-pago]");
+      if (ep) { abrirPagoCuenta(ep.dataset.estEditarPago); return; }
+      const bm = e.target.closest("[data-borrar-mov]");
+      if (bm) borrarMovimiento(bm.dataset.borrarMov);
     });
     div.addEventListener("change", (e) => {
       if (e.target.id === "estadoCambiar") { est.cuenta = e.target.value; renderEstado(); }
@@ -614,6 +697,8 @@
       if (mv) { abrirMovimiento(mv.dataset.cuentaMov); return; }
       const b = e.target.closest("[data-borrar-mov]");
       if (b) { borrarMovimiento(b.dataset.borrarMov); return; }
+      const em = e.target.closest("[data-est-editar-mov]");
+      if (em) { abrirMovimiento(null, movs.find(m => String(m.id) === em.dataset.estEditarMov)); return; }
       if (e.target.closest("[data-asignar-ok]")) { asignar(e.target.closest("[data-asignar-ok]")); return; }
       const vp = e.target.closest("[data-cuenta-ver-pedido]");
       if (vp && window.PedidosAdmin) window.PedidosAdmin.abrirDetalle(vp.dataset.cuentaVerPedido);
@@ -626,7 +711,11 @@
     modal.addEventListener("click", (e) => {
       if (e.target === modal || e.target.closest("[data-close-modal='cuentaModal']")) { cerrarModal(); return; }
       const d = e.target.closest("[data-cuenta-borrar]");
-      if (d) borrarCuenta(d.dataset.cuentaBorrar);
+      if (d) { borrarCuenta(d.dataset.cuentaBorrar); return; }
+      const bg = e.target.closest("[data-borrar-gasto-cta]");
+      if (bg) { borrarGasto(bg.dataset.borrarGastoCta); return; }
+      const vp = e.target.closest("[data-cuenta-ver-pedido]");
+      if (vp && window.PedidosAdmin) { cerrarModal(); cerrarEstado(); window.PedidosAdmin.abrirDetalle(vp.dataset.cuentaVerPedido); }
     });
     document.addEventListener("keydown", (e) => { if (e.key === "Escape") { cerrarModal(); cerrarEstado(); } });
     const hoy = new Date();
