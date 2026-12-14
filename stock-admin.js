@@ -25,7 +25,7 @@
 
   function estadoDe(p) {
     const inv = inventario[p.id];
-    if (!inv) return "sin";
+    if (!inv) return p.disponible === false ? "oculto" : "sin";   // agotado desde antes, sin conteo
     if (inv.stock <= 0) return "agotado";
     if (inv.stock <= inv.stock_minimo) return "bajo";
     return "ok";
@@ -36,6 +36,7 @@
     let bajo = 0, agotados = 0, controlados = 0, unidades = 0;
     lista.forEach(p => {
       const e = estadoDe(p);
+      if (e === "oculto") { agotados++; return; }
       if (e === "sin") return;
       controlados++;
       unidades += Math.max(0, inventario[p.id].stock);
@@ -84,14 +85,16 @@
       k("Agotados", r.agotados, "ocultos en la tienda", r.agotados ? "text-red-600" : "") +
       k("Unidades en bodega", r.unidades.toLocaleString("es-EC"), "suma de todo el stock");
 
-    const filtros = [["todos", "Todos", r.total], ["bajo", "Stock bajo", r.bajo], ["agotado", "Agotados", r.agotados], ["ok", "Con stock", r.controlados - r.bajo - r.agotados], ["sin", "Sin control", r.total - r.controlados]];
+    const ocultos = (products || []).filter(p => estadoDe(p) === "oculto").length;
+    const agotCtrl = r.agotados - ocultos;
+    const filtros = [["todos", "Todos", r.total], ["bajo", "Stock bajo", r.bajo], ["agotado", "Agotados", r.agotados], ["ok", "Con stock", r.controlados - r.bajo - agotCtrl], ["sin", "Sin control", r.total - r.controlados - ocultos]];
     document.getElementById("stockFiltros").innerHTML = filtros.map(([id, n, c]) =>
       `<button type="button" data-stock-filtro="${id}" class="px-3 py-1.5 rounded-lg whitespace-nowrap ${filtro.tipo === id ? "bg-pink-600 text-white font-bold" : "text-stone-600 hover:text-stone-900"}">${n} <span class="opacity-70">${c}</span></button>`).join("");
 
     const t = filtro.texto.trim().toLowerCase();
-    const orden = { agotado: 0, bajo: 1, ok: 2, sin: 3 };
+    const orden = { agotado: 0, oculto: 0, bajo: 1, ok: 2, sin: 3 };
     const lista = (products || [])
-      .filter(p => filtro.tipo === "todos" || estadoDe(p) === filtro.tipo)
+      .filter(p => filtro.tipo === "todos" || estadoDe(p) === filtro.tipo || (filtro.tipo === "agotado" && estadoDe(p) === "oculto"))
       .filter(p => !t || (nombre(p) + " " + categoria(p)).toLowerCase().includes(t))
       .sort((a, b) => (orden[estadoDe(a)] - orden[estadoDe(b)]) || nombre(a).localeCompare(nombre(b), "es"));
 
@@ -104,7 +107,8 @@
       ok: "bg-emerald-100 text-emerald-800 border-emerald-200",
       bajo: "bg-amber-100 text-amber-800 border-amber-300",
       agotado: "bg-red-100 text-red-700 border-red-200",
-      sin: "bg-stone-100 text-stone-400 border-stone-200"
+      sin: "bg-stone-100 text-stone-400 border-stone-200",
+      oculto: "bg-red-50 text-red-600 border-red-200 text-[10px]"
     };
     tbody.innerHTML = lista.map(p => {
       const inv = inventario[p.id];
@@ -118,7 +122,7 @@
           </td>
           <td class="py-2 px-4 text-stone-500">${esc(categoria(p))}</td>
           <td class="py-2 px-4 text-center">
-            <span class="inline-block min-w-[3rem] px-2 py-1 rounded-lg border font-extrabold text-sm ${colores[e]}">${inv ? inv.stock : "—"}</span>
+            <span class="inline-block min-w-[3rem] px-2 py-1 rounded-lg border font-extrabold text-sm ${colores[e]}">${inv ? inv.stock : (e === "oculto" ? "Agotado" : "—")}</span>
           </td>
           <td class="py-2 px-4 text-center">
             ${inv ? `<input type="number" min="0" value="${inv.stock_minimo}" data-stock-minimo="${id}" class="w-14 border border-stone-200 rounded-lg p-1 text-center">` : `<span class="text-stone-300">—</span>`}
@@ -146,6 +150,13 @@
     if (error) { alert("No se pudo guardar el stock: " + error.message); return false; }
     const inv = inventario[productoId] || (inventario[productoId] = { producto_id: productoId, stock_minimo: 3, agotado_auto: false });
     inv.stock = data.stock_resultante;
+    // Si estaba agotado desde antes (oculto a mano) y ahora tiene stock, ofrecer mostrarlo
+    const p = (products || []).find(x => String(x.id) === String(productoId));
+    if (p && p.disponible === false && inv.stock > 0 &&
+        confirm(`"${nombre(p)}" está oculto en la tienda. Ahora tiene ${inv.stock} unidades. ¿Mostrarlo otra vez a los clientes?`)) {
+      const { error: e2 } = await sb.from("productos").update({ disponible: true }).eq("id", productoId);
+      if (e2) alert("No se pudo mostrar el producto: " + e2.message); else p.disponible = true;
+    }
     // La tienda puede haber cambiado a agotado/disponible: refrescar productos
     if (typeof fetchProducts === "function") fetchProducts().then(render);
     return true;

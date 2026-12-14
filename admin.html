@@ -1079,6 +1079,8 @@
           products = data;
           await sincronizarValquin();
           renderTable();
+          if (window.StockAdmin) window.StockAdmin.render();
+          if (window.ReportesAdmin) window.ReportesAdmin.render();
           console.log(`Catálogo sincronizado desde Supabase (${data.length} productos)`);
           const badge = document.getElementById("productTotalBadge");
           if (badge) {
