@@ -207,7 +207,7 @@
   function vistaCostos() {
     const t = filtroCostos.texto.trim().toLowerCase();
     const prods = (products || []).filter(p => !t || (nombreProd(p) + " " + (p.categoria || p.category || "")).toLowerCase().includes(t))
-      .sort((a, b) => (costos[a.id] !== undefined) - (costos[b.id] !== undefined) || nombreProd(a).localeCompare(nombreProd(b), "es"));
+      .sort((a, b) => nombreProd(a).localeCompare(nombreProd(b), "es")); // orden fijo: el producto no se mueve al poner su costo
     const conCosto = (products || []).filter(p => costos[p.id] !== undefined).length;
     // Ganancia en $ y % SOBRE EL COSTO. El % se puede escribir: calcula el precio nuevo.
     const margen = (p, campo, precio, costo) => {
@@ -336,7 +336,12 @@
       costos[id] = costo;
     }
     input.classList.add("ring-2", "ring-emerald-400");
-    setTimeout(() => { render(); const nuevo = document.querySelector(`[data-costo="${CSS.escape(id)}"]`); if (nuevo) nuevo.closest("tr").classList.add("bg-emerald-50"); }, 250);
+    setTimeout(() => {
+      render();
+      const nuevo = document.querySelector(`[data-costo="${CSS.escape(id)}"]`);
+      if (nuevo) nuevo.closest("tr").classList.add("bg-emerald-50");
+      enfocar(`[data-pct="${CSS.escape(id)}"][data-campo="precio_unitario"]`) || enfocarSiguienteCosto(id);
+    }, 250);
   }
 
   // ---------- módulo Gastos ----------
@@ -415,7 +420,7 @@
     document.getElementById("repHasta").addEventListener("change", (e) => { rango.hasta = e.target.value; render(); });
     cont.addEventListener("keydown", (e) => {
       if (e.target.matches("[data-costo]") && e.key === "Enter") { e.preventDefault(); guardarCosto(e.target); }
-      if (e.target.matches("[data-pct]") && e.key === "Enter") { e.preventDefault(); cambiarPrecioPorPct(e.target); }
+      if (e.target.matches("[data-pct]") && e.key === "Enter") { e.preventDefault(); e.target.dataset.porEnter = "1"; cambiarPrecioPorPct(e.target); }
     });
     cont.addEventListener("change", (e) => {
       if (e.target.matches("[data-costo]")) guardarCosto(e.target);
@@ -442,6 +447,25 @@
     cargar();
   }
 
+  // Después de escribir, el cursor pasa solo a la siguiente casilla
+  function enfocar(sel) {
+    const el = document.querySelector(sel);
+    if (!el) return false;
+    el.focus(); el.select && el.select();
+    return true;
+  }
+  function enfocarSiguienteCosto(id) {
+    const todos = [...document.querySelectorAll("[data-costo]")];
+    const i = todos.findIndex(x => x.dataset.costo === String(id));
+    if (i >= 0 && todos[i + 1]) { todos[i + 1].focus(); todos[i + 1].select(); }
+  }
+  function enfocarDespuesDePct(id, campo) {
+    const orden = ["precio_unitario", "precio_mayor", "precio_docena"];
+    const sig = orden[orden.indexOf(campo) + 1];
+    if (sig && enfocar(`[data-pct="${CSS.escape(id)}"][data-campo="${sig}"]`)) return;
+    enfocarSiguienteCosto(id);
+  }
+
   // Escribes el % de ganancia sobre el costo → nuevo precio = costo × (1 + %)
   let cambiandoPrecio = false;
   async function cambiarPrecioPorPct(input) {
@@ -453,7 +477,7 @@
     if (!p || !costo || !isFinite(v)) return;
     const actual = campo === "precio_unitario" ? precioDetal(p) : campo === "precio_mayor" ? precioMayor(p) : precioDocena(p);
     const nuevo = r2(costo * (1 + v / 100));
-    if (Math.abs(nuevo - actual) < 0.005) return;
+    if (Math.abs(nuevo - actual) < 0.005) { if (input.dataset.porEnter) { delete input.dataset.porEnter; enfocarDespuesDePct(id, campo); } return; }
     const nombreCampo = { precio_unitario: "unitario (1-2)", precio_mayor: "por mayor (3-11)", precio_docena: "por docena (12+)" }[campo];
     cambiandoPrecio = true;
     try {
@@ -465,6 +489,7 @@
       if (alias in p) p[alias] = nuevo;
       if (typeof renderTable === "function") { try { renderTable(); } catch (_) {} }
       render();
+      enfocarDespuesDePct(id, campo);
     } finally { cambiandoPrecio = false; }
   }
 
