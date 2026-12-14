@@ -140,6 +140,12 @@
     if (window.ClientesAdmin) window.ClientesAdmin.render();
   }
 
+  // El stock cambia en Supabase al confirmar o cancelar un pedido
+  function refrescarStock() {
+    if (window.StockAdmin) window.StockAdmin.cargar();
+    if (typeof fetchProducts === "function") fetchProducts();
+  }
+
   // ---------- acciones ----------
   async function cambiarEstado(id, nuevo, selectEl) {
     const o = orders.find(x => String(x.id) === String(id));
@@ -157,6 +163,7 @@
     }
     o.estado_pedido = nuevo;
     renderTodo();
+    refrescarStock();
     if (!document.getElementById("orderDetailModal").classList.contains("hidden")) abrirDetalle(o.id);
   }
 
@@ -361,6 +368,7 @@
     filtro.estado = "activos";
     renderTodo();
     if (window.ClientesAdmin) window.ClientesAdmin.cargar();
+    refrescarStock();
   }
 
   // ---------- modales ----------

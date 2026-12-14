@@ -67,10 +67,11 @@
         <button data-modulo="Orders" id="tabOrdersBtn" class="menu-item"><i data-lucide="shopping-bag" class="w-4 h-4"></i><span>Pedidos</span>
           <span id="ordersCountBadge" class="ml-auto bg-white/20 text-[10px] px-1.5 rounded-full">0</span></button>
         <button data-modulo="Clientes" id="tabClientesBtn" class="menu-item"><i data-lucide="users" class="w-4 h-4"></i><span>Clientes</span></button>
+        <button data-modulo="Stock" id="tabStockBtn" class="menu-item"><i data-lucide="boxes" class="w-4 h-4"></i><span>Stock</span>
+          <span id="stockBadge" class="hidden ml-auto bg-amber-400 text-[#430b1b] text-[10px] px-1.5 rounded-full font-bold"></span></button>
         <button data-modulo="Products" id="tabProductsBtn" class="menu-item"><i data-lucide="package" class="w-4 h-4"></i><span>Productos</span></button>
         <button data-modulo="Catalogos" id="tabCatalogosBtn" class="menu-item"><i data-lucide="tags" class="w-4 h-4"></i><span>Marcas y Categorías</span></button>
         <div class="hidden lg:block px-3 pt-4 pb-1 text-[10px] font-bold tracking-widest text-pink-200/60">PRÓXIMAMENTE</div>
-        <span class="menu-item menu-pronto"><i data-lucide="boxes" class="w-4 h-4"></i><span>Stock</span></span>
         <span class="menu-item menu-pronto"><i data-lucide="wallet" class="w-4 h-4"></i><span>Cobros</span></span>
         <span class="menu-item menu-pronto"><i data-lucide="line-chart" class="w-4 h-4"></i><span>Ventas y reportes</span></span>
       </nav>
@@ -186,6 +187,53 @@
             </thead>
             <tbody id="clientesTabla" class="divide-y divide-stone-100">
               <tr><td colspan="7" class="py-8 text-center text-stone-400">Cargando clientes…</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================= SECTION: STOCK ================= -->
+    <div id="sectionStock" class="space-y-4 hidden">
+      <div class="bg-white p-4 rounded-2xl border border-[#e9bfdf] shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 class="text-base font-bold text-stone-900">Stock</h2>
+          <p class="text-xs text-stone-500">Las ventas se descuentan solas cuando un pedido pasa a Confirmado y vuelven si se cancela. Al llegar a 0, el producto se marca Agotado en la tienda. Los clientes nunca ven tus cantidades.</p>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <button id="stockMovimientosBtn" class="px-3 py-1.5 bg-stone-100 hover:bg-stone-200 rounded-lg text-xs font-bold text-stone-700 flex items-center gap-1">
+            <i data-lucide="history" class="w-3.5 h-3.5"></i><span>Movimientos</span>
+          </button>
+          <button id="stockRefrescarBtn" class="px-3 py-1.5 bg-stone-100 hover:bg-stone-200 rounded-lg text-xs font-bold text-stone-700 flex items-center gap-1">
+            <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i><span>Actualizar</span>
+          </button>
+        </div>
+      </div>
+
+      <div id="stockKpis" class="grid grid-cols-2 lg:grid-cols-4 gap-3"></div>
+
+      <div class="bg-white p-3 rounded-2xl border border-[#e9bfdf] shadow-sm flex flex-col sm:flex-row gap-2 text-xs">
+        <input id="stockBuscar" type="search" placeholder="Buscar producto o categoría…" class="flex-1 border border-stone-200 rounded-lg p-2">
+        <div id="stockFiltros" class="flex bg-[#fdf3f8] p-1 rounded-xl border border-[#e9bfdf] font-semibold gap-1 overflow-x-auto shrink-0"></div>
+      </div>
+
+      <div id="stockAviso" class="hidden text-xs font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2"></div>
+
+      <div class="bg-white rounded-2xl border border-[#e9bfdf] shadow-sm overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs">
+            <thead class="bg-[#fdf3f8] text-stone-700 border-b border-[#e9bfdf] uppercase tracking-wider text-[10px]">
+              <tr>
+                <th class="py-3 px-4">Producto</th>
+                <th class="py-3 px-4">Categoría</th>
+                <th class="py-3 px-4 text-center">Stock</th>
+                <th class="py-3 px-4 text-center">Mínimo</th>
+                <th class="py-3 px-4">Contar / ajustar</th>
+                <th class="py-3 px-4 text-right">Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="stockTabla" class="divide-y divide-stone-100">
+              <tr><td colspan="6" class="py-8 text-center text-stone-400">Cargando stock…</td></tr>
             </tbody>
           </table>
         </div>
@@ -403,6 +451,17 @@
         <button type="button" data-close-modal="clienteModal" class="p-1 text-stone-400 hover:text-stone-700"><i data-lucide="x" class="w-5 h-5"></i></button>
       </div>
       <div id="clienteModalBody" class="p-4 space-y-4"></div>
+    </div>
+  </div>
+
+  <!-- ================= MODAL: STOCK (ingreso / historial) ================= -->
+  <div id="stockModal" class="fixed inset-0 z-50 overflow-y-auto hidden bg-stone-900/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
+    <div class="bg-white rounded-2xl max-w-xl w-full shadow-2xl border border-[#e9bfdf] text-xs max-h-[92vh] overflow-y-auto">
+      <div class="flex items-center justify-between p-4 border-b border-stone-100 sticky top-0 bg-white z-10">
+        <h3 id="stockModalTitulo" class="text-sm font-bold text-stone-900">Stock</h3>
+        <button type="button" data-close-modal="stockModal" class="p-1 text-stone-400 hover:text-stone-700"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <div id="stockModalBody" class="p-4 space-y-4"></div>
     </div>
   </div>
 
@@ -763,6 +822,7 @@
   <script src="pedidos-admin.js"></script>
   <script src="clientes-admin.js"></script>
   <script src="sistema-panel.js"></script>
+  <script src="stock-admin.js"></script>
   <script>
     const SUPABASE_CONFIG = {
       url: "https://hwwawmzorjlijnswwnpl.supabase.co",
@@ -1090,6 +1150,7 @@
         if (nombre === "Orders") fetchOrders();
         if (nombre === "Panel" && window.SistemaPanel) window.SistemaPanel.render();
         if (nombre === "Clientes" && window.ClientesAdmin) window.ClientesAdmin.cargar();
+        if (nombre === "Stock" && window.StockAdmin) window.StockAdmin.cargar();
         if (nombre === "Catalogos") { await fetchCatalogos(); renderCatalogos(); }
       };
       modulos.forEach(btn => btn.addEventListener("click", () => mostrarModulo(btn.dataset.modulo)));
@@ -1103,6 +1164,7 @@
       if (window.PedidosAdmin) window.PedidosAdmin.setup();
       if (window.ClientesAdmin) window.ClientesAdmin.setup();
       if (window.SistemaPanel) window.SistemaPanel.setup();
+      if (window.StockAdmin) window.StockAdmin.setup();
 
       // Filtros de estado de productos
       document.getElementById("filterStatusAll").addEventListener("click", () => {

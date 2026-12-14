@@ -124,6 +124,11 @@
     const alertas = [];
     if (pendientesViejos.length) alertas.push(`<button data-ir="Orders" class="px-3 py-1.5 rounded-full border border-amber-300 bg-amber-50 text-amber-800 text-xs font-semibold">⚠️ ${pendientesViejos.length} pedido(s) pendientes hace más de 1 día</button>`);
     if (sinPagar.length) alertas.push(`<button data-ir="Orders" class="px-3 py-1.5 rounded-full border border-red-200 bg-red-50 text-red-700 text-xs font-semibold">⚠️ ${dinero(deudaVieja)} confirmados sin pagar hace más de 3 días</button>`);
+    if (window.StockAdmin) {
+      const st = window.StockAdmin.resumen();
+      if (st.agotados) alertas.push(`<button data-ir="Stock" class="px-3 py-1.5 rounded-full border border-red-200 bg-red-50 text-red-700 text-xs font-semibold">📦 ${st.agotados} producto(s) agotados</button>`);
+      if (st.bajo) alertas.push(`<button data-ir="Stock" class="px-3 py-1.5 rounded-full border border-amber-300 bg-amber-50 text-amber-800 text-xs font-semibold">📦 ${st.bajo} producto(s) con stock bajo</button>`);
+    }
     document.getElementById("panelAlertas").innerHTML = alertas.join("");
 
     const clientesNuevos = (() => {
