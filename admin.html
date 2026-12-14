@@ -2449,5 +2449,26 @@
       });
     })();
   </script>
+  <script>
+    // Casillas de números: al entrar, si tiene 0 se vacía para escribir directo; si tiene otro número se selecciona todo.
+    // Si sales sin escribir nada, vuelve el 0.
+    document.addEventListener("focusin", (e) => {
+      const el = e.target;
+      if (!(el instanceof HTMLInputElement) || el.type !== "number" || el.readOnly || el.disabled) return;
+      if (el.value !== "" && parseFloat(el.value) === 0 && !el.hasAttribute("data-stock")) {
+        el.dataset.cero = el.value;
+        if (!el.placeholder) el.placeholder = el.value;
+        el.value = "";
+      } else {
+        setTimeout(() => { if (document.activeElement === el) try { el.select(); } catch (_) {} }, 0);
+      }
+    });
+    document.addEventListener("focusout", (e) => {
+      const el = e.target;
+      if (!(el instanceof HTMLInputElement) || el.dataset.cero === undefined) return;
+      if (el.value === "") el.value = el.dataset.cero;
+      delete el.dataset.cero;
+    });
+  </script>
 </body>
 </html>
