@@ -127,7 +127,8 @@
         <div class="flex flex-wrap justify-end gap-2">
           ${c.estado === "abierta"
             ? `<button type="button" data-cierre-cerrar="${esc(d)}" class="px-5 py-2.5 bg-[#ca305a] hover:bg-[#b0264d] text-white rounded-xl font-bold flex items-center gap-2"><i data-lucide="lock-keyhole" class="w-4 h-4"></i>Cerrar el día</button>`
-            : `<button type="button" data-cierre-imprimir="${esc(d)}" class="px-4 py-2 bg-white border border-stone-300 hover:bg-stone-50 rounded-xl font-bold flex items-center gap-1.5"><i data-lucide="printer" class="w-4 h-4"></i>Imprimir cierre</button>
+            : `<button type="button" data-cierre-wa="${esc(d)}" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold flex items-center gap-1.5"><i data-lucide="message-circle" class="w-4 h-4"></i>Enviar por WhatsApp</button>
+               <button type="button" data-cierre-imprimir="${esc(d)}" class="px-4 py-2 bg-white border border-stone-300 hover:bg-stone-50 rounded-xl font-bold flex items-center gap-1.5"><i data-lucide="printer" class="w-4 h-4"></i>Imprimir cierre</button>
                <button type="button" data-cierre-reabrir="${esc(d)}" class="px-4 py-2 bg-stone-100 hover:bg-stone-200 rounded-xl font-bold">Reabrir el día</button>`}
         </div>`;
     }
@@ -178,7 +179,7 @@
                 <td class="py-2.5 px-4 text-right font-bold">${cerrada ? dinero(c.total_contado) : "—"}</td>
                 <td class="py-2.5 px-4 text-right font-bold ${cerrada ? difCls(dif) : ""}">${cerrada ? (Math.abs(dif) < 0.005 ? "✓ Cuadra" : (dif > 0 ? "+" : "") + dinero(dif)) : "—"}</td>
                 <td class="py-2.5 px-4 text-right whitespace-nowrap">
-                  ${cerrada ? `<button type="button" data-cierre-imprimir="${esc(c.fecha)}" class="p-1.5 rounded-lg text-stone-500 hover:text-stone-900 hover:bg-stone-100" title="Ver / imprimir"><i data-lucide="printer" class="w-3.5 h-3.5"></i></button>`
+                  ${cerrada ? `<button type="button" data-cierre-wa="${esc(c.fecha)}" class="p-1.5 rounded-lg text-emerald-600 hover:text-emerald-800 hover:bg-emerald-50" title="Enviar por WhatsApp"><i data-lucide="message-circle" class="w-3.5 h-3.5"></i></button><button type="button" data-cierre-imprimir="${esc(c.fecha)}" class="p-1.5 rounded-lg text-stone-500 hover:text-stone-900 hover:bg-stone-100" title="Ver / imprimir"><i data-lucide="printer" class="w-3.5 h-3.5"></i></button>`
                     : `<button type="button" data-cierre-cerrar="${esc(c.fecha)}" class="px-2 py-1 bg-[#ca305a] text-white rounded-lg font-bold">Cerrar</button>`}
                   <button type="button" data-cierre-borrar="${esc(c.fecha)}" class="p-1.5 rounded-lg text-red-500 hover:text-red-700 hover:bg-red-50" title="Eliminar registro"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
                 </td>
@@ -375,6 +376,34 @@
     w.document.close();
   }
 
+  // Resumen del cierre en texto para mandarlo por WhatsApp
+  function enviarWhatsApp(fecha) {
+    const c = delDia(fecha);
+    if (!c) return;
+    const det = Array.isArray(c.detalle) ? c.detalle : [];
+    const d = (n) => dinero(n);
+    const difLinea = (x) => (Math.abs(r2(x)) < 0.005 ? "✅ Cuadra" : r2(x) > 0 ? `🔵 Sobrante +${d(x)}` : `🔴 Faltante ${d(x)}`);
+    const conteoTxt = (o) => (o && Object.keys(o).length ? Object.entries(o).sort((a, b) => b[0] - a[0]).map(([v, n]) => `${n}×${parseFloat(v) >= 1 ? "$" + v : parseFloat(v) * 100 + "¢"}`).join(", ") : "");
+    const lineas = [
+      "*TIFFANY COSMETIC*",
+      `*Cierre de caja* · ${fLarga(fecha)}`,
+      `Abrió ${hora(c.abierto_en) || "—"} · Cerró ${hora(c.cerrado_en) || "—"}`,
+      "",
+      ...det.map(x => [
+        `*${x.nombre}*`,
+        `Apertura ${x.apertura_contado != null ? d(x.apertura_contado) : "—"} | +${d(x.entradas)} | −${d(x.salidas)}`,
+        `Esperado ${d(x.esperado)} · Contado ${d(x.cierre_contado)}`,
+        conteoTxt(x.cierre_conteo) ? `Billetes: ${conteoTxt(x.cierre_conteo)}` : "",
+        difLinea(x.diferencia)
+      ].filter(Boolean).join("\n") + "\n"),
+      "",
+      `*TOTAL* esperado ${d(c.total_esperado)} · contado ${d(c.total_contado)}`,
+      `*${difLinea(c.diferencia)}*`,
+      c.nota_cierre ? `Nota: ${c.nota_cierre}` : ""
+    ].filter((l, i, a) => l !== "" || a[i - 1] !== "");
+    window.open("https://wa.me/?text=" + encodeURIComponent(lineas.join("\n").trim()), "_blank");
+  }
+
   function setup() {
     const sec = document.getElementById("sectionCierre");
     if (!sec) return;
@@ -385,6 +414,7 @@
       if ((b = e.target.closest("[data-cierre-reabrir]"))) { reabrir(b.dataset.cierreReabrir); return; }
       if ((b = e.target.closest("[data-cierre-borrar]"))) { borrar(b.dataset.cierreBorrar); return; }
       if ((b = e.target.closest("[data-cierre-imprimir]"))) { imprimir(b.dataset.cierreImprimir); return; }
+      if ((b = e.target.closest("[data-cierre-wa]"))) { enviarWhatsApp(b.dataset.cierreWa); return; }
     });
     sec.addEventListener("change", (e) => { if (e.target.id === "cierreMes") { filtro.mes = e.target.value; render(); } });
     document.getElementById("cierreRefrescarBtn").addEventListener("click", cargar);
