@@ -25,6 +25,7 @@
   const nombreProd = (p) => p.titulo || p.title || "Sin título";
   const precioDetal = (p) => parseFloat(p.precio_unitario ?? p.price) || 0;
   const precioMayor = (p) => parseFloat(p.precio_mayor ?? p.mayor_price) || precioDetal(p);
+  const precioDocena = (p) => parseFloat(p.precio_docena ?? p.docena_price) || precioMayor(p);
   const itemsDe = (o) => Array.isArray(o.detalle_productos) ? o.detalle_productos : (o.detalle_productos && Array.isArray(o.detalle_productos.items) ? o.detalle_productos.items : []);
   const baseId = (id) => String(id || "").split("__")[0];
   const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
@@ -210,8 +211,8 @@
     const conCosto = (products || []).filter(p => costos[p.id] !== undefined).length;
     const margen = (precio, costo) => {
       if (costo === undefined || !precio) return `<span class="text-stone-300">—</span>`;
-      const m = (precio - costo) / precio;
-      return `<span class="font-bold ${m < 0.15 ? "text-red-600" : m < 0.3 ? "text-amber-700" : "text-emerald-700"}">${pct(m)}</span>`;
+      const g = precio - costo, m = g / precio;
+      return `<div class="font-bold ${m < 0.15 ? "text-red-600" : m < 0.3 ? "text-amber-700" : "text-emerald-700"}">${dinero(g)}</div><div class="text-[10px] text-stone-500">${pct(m)}</div>`;
     };
     return `
       <div class="p-3 flex flex-col sm:flex-row sm:items-center gap-2 text-xs border-b border-stone-100">
@@ -220,8 +221,8 @@
       </div>
       <table class="w-full text-left text-xs">
         <thead class="bg-[#fdf3f8] text-stone-700 border-b border-[#e9bfdf] uppercase tracking-wider text-[10px]">
-          <tr><th class="py-3 px-4">Producto</th><th class="py-3 px-4 text-right">Precio detal</th><th class="py-3 px-4 text-right">Precio mayor</th>
-              <th class="py-3 px-4 text-center">Costo unitario</th><th class="py-3 px-4 text-right">Margen detal</th><th class="py-3 px-4 text-right">Margen mayor</th></tr>
+          <tr><th class="py-3 px-4">Producto</th><th class="py-3 px-4 text-right">Precio detal</th><th class="py-3 px-4 text-right">Precio mayor</th><th class="py-3 px-4 text-right">Precio docena</th>
+              <th class="py-3 px-4 text-center">Costo unitario</th><th class="py-3 px-4 text-right">Ganancia detal</th><th class="py-3 px-4 text-right">Ganancia mayor</th><th class="py-3 px-4 text-right">Ganancia docena</th></tr>
         </thead>
         <tbody class="divide-y divide-stone-100">
           ${prods.map(p => `
@@ -229,9 +230,11 @@
               <td class="py-2 px-4 font-semibold text-stone-900 max-w-xs truncate" title="${esc(nombreProd(p))}">${esc(nombreProd(p))}</td>
               <td class="py-2 px-4 text-right">${dinero(precioDetal(p))}</td>
               <td class="py-2 px-4 text-right">${dinero(precioMayor(p))}</td>
+              <td class="py-2 px-4 text-right">${dinero(precioDocena(p))}</td>
               <td class="py-2 px-4 text-center"><input type="number" min="0" step="0.01" data-costo="${esc(p.id)}" value="${costos[p.id] ?? ""}" placeholder="$" class="w-20 border border-stone-200 rounded-lg p-1.5 text-right"></td>
               <td class="py-2 px-4 text-right">${margen(precioDetal(p), costos[p.id])}</td>
               <td class="py-2 px-4 text-right">${margen(precioMayor(p), costos[p.id])}</td>
+              <td class="py-2 px-4 text-right">${margen(precioDocena(p), costos[p.id])}</td>
             </tr>`).join("")}
         </tbody>
       </table>`;
