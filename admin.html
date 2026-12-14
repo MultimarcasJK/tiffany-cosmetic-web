@@ -83,6 +83,7 @@
         <div class="hidden lg:block px-3 pt-4 pb-1 text-[10px] font-bold tracking-widest text-pink-200/60">CONTABILIDAD</div>
         <button data-modulo="Cuentas" id="tabCuentasBtn" class="menu-item"><i data-lucide="landmark" class="w-4 h-4"></i><span>Cuentas</span></button>
         <button data-modulo="Gastos" id="tabGastosBtn" class="menu-item"><i data-lucide="receipt" class="w-4 h-4"></i><span>Gastos</span></button>
+        <button data-modulo="Nomina" id="tabNominaBtn" class="menu-item"><i data-lucide="briefcase-business" class="w-4 h-4"></i><span>Nómina y servicios</span><span id="nominaBadge" class="hidden ml-auto text-[10px] font-bold bg-red-500 text-white rounded-full px-1.5"></span></button>
         <button data-modulo="Reportes" id="tabReportesBtn" class="menu-item"><i data-lucide="line-chart" class="w-4 h-4"></i><span>Ventas y reportes</span></button>
       </nav>
     </aside>
@@ -355,6 +356,25 @@
           </table>
         </div>
       </div>
+    </div>
+
+    <!-- ================= SECTION: NÓMINA Y SERVICIOS ================= -->
+    <div id="sectionNomina" class="space-y-4 hidden">
+      <div class="bg-white p-4 rounded-2xl border border-[#e9bfdf] shadow-sm flex flex-col gap-3">
+        <div class="flex items-center gap-3">
+          <div class="w-11 h-11 rounded-2xl bg-[#fdf3f8] border border-[#e9bfdf] text-[#ca305a] flex items-center justify-center shrink-0"><i data-lucide="briefcase-business" class="w-5 h-5"></i></div>
+          <div>
+            <h2 class="text-base font-bold text-stone-900">Nómina y gastos de servicios</h2>
+            <p class="text-xs text-stone-500">Tu personal, sueldos, adelantos y gastos fijos. Cada pago se guarda como gasto y sale de la cuenta que elijas.</p>
+          </div>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 border-t border-stone-100 pt-3">
+          <div id="nominaTabs" class="flex flex-wrap gap-2 flex-1"></div>
+          <button type="button" id="nominaRefrescarBtn" class="p-2.5 bg-stone-100 hover:bg-stone-200 rounded-xl" title="Actualizar"><i data-lucide="refresh-cw" class="w-4 h-4"></i></button>
+        </div>
+      </div>
+      <div id="nominaAviso" class="hidden text-xs font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2"></div>
+      <div id="nominaContenido" class="space-y-4"></div>
     </div>
 
     <!-- ================= SECTION: REPORTES ================= -->
@@ -640,6 +660,17 @@
         <button type="button" data-close-modal="cuentaModal" class="p-1 text-stone-400 hover:text-stone-700"><i data-lucide="x" class="w-5 h-5"></i></button>
       </div>
       <div id="cuentaModalBody" class="p-4 space-y-4"></div>
+    </div>
+  </div>
+
+  <!-- Modal Nómina -->
+  <div id="nominaModal" class="fixed inset-0 z-[57] overflow-y-auto hidden bg-stone-900/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
+    <div class="bg-white rounded-2xl max-w-xl w-full shadow-2xl border border-[#e9bfdf] text-xs max-h-[92vh] overflow-y-auto">
+      <div class="flex items-center justify-between p-4 border-b border-stone-100 sticky top-0 bg-white z-10">
+        <h3 id="nominaModalTitulo" class="text-sm font-bold text-stone-900">Nómina</h3>
+        <button type="button" data-close-modal="nominaModal" class="p-1 text-stone-400 hover:text-stone-700"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <div id="nominaModalBody" class="p-4 space-y-4"></div>
     </div>
   </div>
 
@@ -1000,14 +1031,15 @@
 
   <script src="valquin-aromas.js"></script>
   <script src="products-data.js"></script>
-  <script src="pedidos-admin.js?v=20261214-8"></script>
-  <script src="clientes-admin.js?v=20261214-8"></script>
-  <script src="sistema-panel.js?v=20261214-8"></script>
-  <script src="stock-admin.js?v=20261214-8"></script>
-  <script src="cobros-admin.js?v=20261214-8"></script>
-  <script src="xlsx-mini.js?v=20261214-8"></script>
-  <script src="reportes-admin.js?v=20261214-8"></script>
-  <script src="cuentas-admin.js?v=20261214-8"></script>
+  <script src="pedidos-admin.js?v=20261214-9"></script>
+  <script src="clientes-admin.js?v=20261214-9"></script>
+  <script src="sistema-panel.js?v=20261214-9"></script>
+  <script src="stock-admin.js?v=20261214-9"></script>
+  <script src="cobros-admin.js?v=20261214-9"></script>
+  <script src="xlsx-mini.js?v=20261214-9"></script>
+  <script src="reportes-admin.js?v=20261214-9"></script>
+  <script src="cuentas-admin.js?v=20261214-9"></script>
+  <script src="nomina-admin.js?v=20261214-9"></script>
   <script>
     const SUPABASE_CONFIG = {
       url: "https://hwwawmzorjlijnswwnpl.supabase.co",
@@ -1352,6 +1384,7 @@
         if (nombre === "Stock" && window.StockAdmin) window.StockAdmin.cargar();
         if (nombre === "Cobros" && window.CobrosAdmin) window.CobrosAdmin.cargar();
         if (nombre === "Cuentas" && window.CuentasAdmin) window.CuentasAdmin.cargar();
+        if (nombre === "Nomina" && window.NominaAdmin) window.NominaAdmin.cargar();
         if ((nombre === "Reportes" || nombre === "Gastos") && window.ReportesAdmin) window.ReportesAdmin.cargar();
         if (nombre === "Catalogos") { await fetchCatalogos(); renderCatalogos(); }
       };
@@ -1370,6 +1403,7 @@
       if (window.CobrosAdmin) window.CobrosAdmin.setup();
       if (window.ReportesAdmin) window.ReportesAdmin.setup();
       if (window.CuentasAdmin) window.CuentasAdmin.setup();
+      if (window.NominaAdmin) window.NominaAdmin.setup();
 
       // Filtros de estado de productos
       document.getElementById("filterStatusAll").addEventListener("click", () => {
