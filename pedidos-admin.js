@@ -149,6 +149,18 @@
     if (typeof fetchProducts === "function") fetchProducts();
   }
 
+  // Si un pedido queda Pagado/Enviado/Entregado y no tiene pago registrado,
+  // se registra el saldo como cobrado (para que no salga en "Por cobrar").
+  async function registrarSaldoComoPagado(o) {
+    const C = window.CobrosAdmin;
+    if (!C || !C.estaListo() || !["pagado", "enviado", "entregado"].includes(o.estado_pedido)) return;
+    const saldo = C.saldoDe(o);
+    if (saldo <= 0.009) return;
+    const { error } = await sb.from("pagos").insert([{ pedido_id: o.id, monto: saldo, metodo: o.metodo_pago || "Efectivo", nota: "Registrado al marcar el pedido como " + o.estado_pedido }]);
+    if (error) console.warn("No se pudo registrar el pago automático:", error.message);
+    await C.cargar();
+  }
+
   // ---------- acciones ----------
   async function cambiarEstado(id, nuevo, selectEl) {
     const o = orders.find(x => String(x.id) === String(id));
@@ -158,6 +170,12 @@
       if (selectEl) selectEl.value = anterior;
       return;
     }
+    const C = window.CobrosAdmin;
+    const saldo = C && C.estaListo() ? C.saldoDe(o) : 0;
+    let anotarPago = false;
+    if (["pagado", "enviado", "entregado"].includes(nuevo) && saldo > 0.009) {
+      anotarPago = confirm(`Este pedido tiene un saldo de $${saldo.toFixed(2)} sin pago registrado.\n\n¿Lo anoto como cobrado (${o.metodo_pago || "Efectivo"})?\n\nAceptar = sí, ya me pagó · Cancelar = no, todavía me debe`);
+    }
     const { error } = await sb.from("pedidos").update({ estado_pedido: nuevo }).eq("id", o.id);
     if (error) {
       alert("No se pudo cambiar el estado: " + error.message + "\n\nSi es la primera vez, corre fase1_pedidos.sql en Supabase.");
@@ -165,6 +183,7 @@
       return;
     }
     o.estado_pedido = nuevo;
+    if (anotarPago) await registrarSaldoComoPagado(o);
     renderTodo();
     refrescarStock();
     if (!document.getElementById("orderDetailModal").classList.contains("hidden")) abrirDetalle(o.id);
@@ -369,6 +388,7 @@
     btn.disabled = false; btn.textContent = "Guardar pedido";
     if (error) { alert("No se pudo guardar el pedido: " + error.message + "\n\nSi es la primera vez, corre fase1_pedidos.sql en Supabase."); return; }
     orders.unshift(data);
+    await registrarSaldoComoPagado(data);   // venta en el local ya pagada
     cerrarModal("newOrderModal");
     filtro.estado = "activos";
     renderTodo();
@@ -401,6 +421,10 @@
     });
 
     document.getElementById("newOrderBtn").addEventListener("click", () => abrirNuevoPedido());
+    // Venta en el local: normalmente ya se entregó y se cobró
+    document.getElementById("noOrigin").addEventListener("change", (e) => {
+      document.getElementById("noStatus").value = e.target.value === "local" ? "entregado" : "confirmado";
+    });
     // Si el WhatsApp ya es de un cliente, se llenan sus datos
     document.getElementById("noPhone").addEventListener("change", (e) => {
       const c = window.ClientesAdmin && window.ClientesAdmin.buscarPorTelefono(e.target.value);
