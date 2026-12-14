@@ -78,9 +78,9 @@
         concepto: `Gasto · ${g.categoria || "Otros"}`, detalle: g.descripcion || "", gasto: g.id, orden: g.id });
     });
     movs.forEach(x => {
-      const dia = diaDe(x.fecha), hora = horaReg(x, x.fecha), ref = "";
-      if (x.tipo === "ingreso") out.push({ dia, hora, ref, op: "Depósito", cuenta: x.cuenta_id, monto: r2(x.monto), clase: "ingreso", concepto: "Depósito / ingreso", detalle: x.descripcion || "", mov: x.id, orden: x.id });
-      else if (x.tipo === "retiro") out.push({ dia, hora, ref, op: "Retiro", cuenta: x.cuenta_id, monto: -r2(x.monto), clase: "retiro", concepto: "Retiro / salida", detalle: x.descripcion || "", mov: x.id, orden: x.id });
+      const dia = diaDe(x.fecha), hora = horaReg(x, x.fecha), ref = "", ajuste = /^Ajuste de (apertura|cierre)/.test(x.descripcion || "");
+      if (x.tipo === "ingreso") out.push({ dia, hora, ref, op: ajuste ? "Ajuste" : "Depósito", ajuste, cuenta: x.cuenta_id, monto: r2(x.monto), clase: "ingreso", concepto: "Depósito / ingreso", detalle: x.descripcion || "", mov: x.id, orden: x.id });
+      else if (x.tipo === "retiro") out.push({ dia, hora, ref, op: ajuste ? "Ajuste" : "Retiro", ajuste, cuenta: x.cuenta_id, monto: -r2(x.monto), clase: "retiro", concepto: "Retiro / salida", detalle: x.descripcion || "", mov: x.id, orden: x.id });
       else if (x.tipo === "transferencia") {
         out.push({ dia, hora, ref, op: "Transferencia enviada", cuenta: x.cuenta_id, monto: -r2(x.monto), clase: "transf", concepto: `Transferencia a ${nombreDe(x.cuenta_destino_id)}`, detalle: x.descripcion || "", mov: x.id, orden: x.id });
         out.push({ dia, hora, ref, op: "Transferencia recibida", cuenta: x.cuenta_destino_id, monto: r2(x.monto), clase: "transf", concepto: `Transferencia desde ${nombreDe(x.cuenta_id)}`, detalle: x.descripcion || "", mov: x.id, orden: x.id });
@@ -724,8 +724,32 @@
     cargar();
   }
 
+  // Resumen de un día por cuenta (lo usa Apertura y cierre)
+  function resumenDia(dia) {
+    const lista = entradas();
+    return activas().map(c => {
+      const propias = lista.filter(e => String(e.cuenta) === String(c.id));
+      const antes = propias.filter(e => e.dia < dia).reduce((a, e) => a + e.monto, 0);
+      const delDia = propias.filter(e => e.dia === dia);
+      // Los ajustes de apertura/cierre no son ventas ni gastos: no se muestran como entradas/salidas
+      const normales = delDia.filter(e => !e.ajuste);
+      const entra = normales.filter(e => e.monto > 0).reduce((a, e) => a + e.monto, 0);
+      const sale = normales.filter(e => e.monto < 0).reduce((a, e) => a - e.monto, 0);
+      const inicio = dia < String(c.fecha_inicio || "") ? 0 : r2(r2(c.saldo_inicial) + antes);
+      const fin = r2(inicio + delDia.reduce((a, e) => a + e.monto, 0));
+      return { id: c.id, nombre: c.nombre, tipo: c.tipo, inicio, entradas: r2(entra), salidas: r2(sale), fin, movimientos: delDia.length };
+    });
+  }
+
+  async function ajustar(cuentaId, diferencia, dia, motivo) {
+    const monto = r2(Math.abs(diferencia));
+    if (!monto) return null;
+    return sb.from("movimientos_cuenta").insert([{ cuenta_id: Number(cuentaId), tipo: diferencia > 0 ? "ingreso" : "retiro", monto, fecha: dia,
+      descripcion: `${motivo} (${diferencia > 0 ? "sobrante" : "faltante"})` }]);
+  }
+
   window.CuentasAdmin = {
-    setup, cargar, render, sugerir, opcionesHtml, nombreDe,
+    setup, cargar, render, sugerir, opcionesHtml, nombreDe, resumenDia, ajustar,
     estaListo: () => listo && activas().length > 0
   };
 })();
