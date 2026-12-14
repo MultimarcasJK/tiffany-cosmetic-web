@@ -432,5 +432,23 @@
     cargar();
   }
 
-  window.ReportesAdmin = { setup, cargar, render };
+  // Costo de un producto desde el formulario de Productos (tabla privada "costos")
+  async function guardarCostoDe(id, valor) {
+    if (!listo) return { error: { message: "Primero corre fase5_reportes.sql en Supabase." } };
+    const v = String(valor ?? "").trim();
+    if (v === "") {
+      if (costos[id] === undefined) return {};
+      const { error } = await sb.from("costos").delete().eq("producto_id", id);
+      if (!error) delete costos[id];
+      return { error };
+    }
+    const costo = r2(v);
+    if (costo < 0) return {};
+    if (costos[id] === costo) return {};
+    const { error } = await sb.from("costos").upsert({ producto_id: id, costo, fecha_actualizacion: new Date().toISOString() });
+    if (!error) costos[id] = costo;
+    return { error };
+  }
+
+  window.ReportesAdmin = { setup, cargar, render, getCosto: (id) => costos[id], guardarCostoDe, estaListo: () => listo };
 })();
