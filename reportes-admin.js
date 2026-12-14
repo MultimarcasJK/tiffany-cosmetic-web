@@ -34,9 +34,11 @@
   // ---------- datos ----------
   async function cargar() {
     if (typeof sb === "undefined" || !sb) return;
+    const S = window.StockAdmin;
     const [c, g] = await Promise.all([
       sb.from("costos").select("*"),
-      sb.from("gastos").select("*").order("fecha", { ascending: false })
+      sb.from("gastos").select("*").order("fecha", { ascending: false }),
+      S && S.estaCargado && !S.estaCargado() ? S.cargar() : null
     ]);
     listo = !c.error && !g.error;
     costos = {};
@@ -110,7 +112,18 @@
     if (!cargado) { cont.innerHTML = `<p class="py-8 text-center text-stone-400 text-xs">Cargando…</p>`; return; }
     if (pestana === "resumen") cont.innerHTML = vistaResumen();
     else if (pestana === "productos") cont.innerHTML = vistaProductos();
-    else if (pestana === "costos") cont.innerHTML = vistaCostos();
+    else if (pestana === "costos") {
+      // Si se redibuja mientras escribes (p. ej. al refrescar productos), el cursor se queda en su casilla
+      const a = document.activeElement, enCont = a && cont.contains(a);
+      const sel = !enCont ? null : a.dataset.costo !== undefined ? `[data-costo="${CSS.escape(a.dataset.costo)}"]`
+        : a.dataset.stock !== undefined ? `[data-stock="${CSS.escape(a.dataset.stock)}"]`
+        : a.dataset.pct !== undefined ? `[data-pct="${CSS.escape(a.dataset.pct)}"][data-campo="${a.dataset.campo}"]`
+        : a.id === "costosBuscar" ? "#costosBuscar" : null;
+      const val = sel ? a.value : null;
+      cont.innerHTML = vistaCostos();
+      const n = sel && cont.querySelector(sel);
+      if (n) { n.value = val; n.focus(); }
+    }
     else cont.innerHTML = vistaExportar();
   }
 
@@ -204,6 +217,14 @@
       </table>`;
   }
 
+  // Cantidad en stock: se escribe aquí mismo y se guarda como un conteo en Stock
+  const stockDe = (id) => window.StockAdmin && window.StockAdmin.getStock ? window.StockAdmin.getStock(id) : undefined;
+  function celdaStock(p) {
+    const s = stockDe(p.id);
+    const cl = s === undefined ? "" : s <= 0 ? "text-red-600 font-bold" : "text-stone-900 font-bold";
+    return `<input type="number" min="0" step="1" data-stock="${esc(p.id)}" value="${s ?? ""}" placeholder="—" title="${s === undefined ? "Sin control de stock: escribe la cantidad y presiona Enter" : "Escribe la cantidad que tienes y presiona Enter"}" class="w-16 border border-stone-200 rounded-lg p-1.5 text-right ${cl}">`;
+  }
+
   function vistaCostos() {
     const t = filtroCostos.texto.trim().toLowerCase();
     const prods = (products || []).filter(p => !t || (nombreProd(p) + " " + (p.categoria || p.category || "")).toLowerCase().includes(t))
@@ -225,7 +246,7 @@
       <table class="w-full text-left text-xs">
         <thead class="bg-[#fdf3f8] text-stone-700 border-b border-[#e9bfdf] uppercase tracking-wider text-[10px]">
           <tr><th class="py-3 px-4">Producto</th><th class="py-3 px-4 text-right">Precio detal</th><th class="py-3 px-4 text-right">Precio mayor</th><th class="py-3 px-4 text-right">Precio docena</th>
-              <th class="py-3 px-4 text-center">Costo unitario</th><th class="py-3 px-4 text-right">Ganancia detal</th><th class="py-3 px-4 text-right">Ganancia mayor</th><th class="py-3 px-4 text-right">Ganancia docena</th></tr>
+              <th class="py-3 px-4 text-center">Costo unitario</th><th class="py-3 px-4 text-center">Stock</th><th class="py-3 px-4 text-right">Ganancia detal</th><th class="py-3 px-4 text-right">Ganancia mayor</th><th class="py-3 px-4 text-right">Ganancia docena</th></tr>
         </thead>
         <tbody class="divide-y divide-stone-100">
           ${prods.map(p => `
@@ -235,6 +256,7 @@
               <td class="py-2 px-4 text-right">${dinero(precioMayor(p))}</td>
               <td class="py-2 px-4 text-right">${dinero(precioDocena(p))}</td>
               <td class="py-2 px-4 text-center"><input type="number" min="0" step="0.01" data-costo="${esc(p.id)}" value="${costos[p.id] ?? ""}" placeholder="$" class="w-20 border border-stone-200 rounded-lg p-1.5 text-right"></td>
+              <td class="py-2 px-4 text-center">${celdaStock(p)}</td>
               <td class="py-2 px-4 text-right">${margen(p, "precio_unitario", precioDetal(p), costos[p.id])}</td>
               <td class="py-2 px-4 text-right">${margen(p, "precio_mayor", precioMayor(p), costos[p.id])}</td>
               <td class="py-2 px-4 text-right">${margen(p, "precio_docena", precioDocena(p), costos[p.id])}</td>
@@ -340,8 +362,29 @@
       render();
       const nuevo = document.querySelector(`[data-costo="${CSS.escape(id)}"]`);
       if (nuevo) nuevo.closest("tr").classList.add("bg-emerald-50");
-      enfocar(`[data-pct="${CSS.escape(id)}"][data-campo="precio_unitario"]`) || enfocarSiguienteCosto(id);
+      enfocar(`[data-stock="${CSS.escape(id)}"]`) || enfocar(`[data-pct="${CSS.escape(id)}"][data-campo="precio_unitario"]`) || enfocarSiguienteCosto(id);
     }, 250);
+  }
+
+  let guardandoStock = false;
+  async function guardarStock(input) {
+    if (guardandoStock) return;
+    const id = input.dataset.stock;
+    const v = input.value.trim();
+    const actual = stockDe(id);
+    const siguiente = () => enfocar(`[data-pct="${CSS.escape(id)}"][data-campo="precio_unitario"]`) || enfocarSiguienteCosto(id);
+    if (v === "" || (actual !== undefined && parseInt(v) === actual)) { if (input.dataset.porEnter) siguiente(); delete input.dataset.porEnter; return; }
+    const n = parseInt(v);
+    if (isNaN(n) || n < 0 || String(n) !== v) { alert("Escribe una cantidad entera, 0 o más."); input.focus(); return; }
+    if (!window.StockAdmin || !window.StockAdmin.fijarStock) return;
+    guardandoStock = true;
+    const ok = await window.StockAdmin.fijarStock(id, n);
+    guardandoStock = false;
+    if (!ok) return;
+    render();
+    const nuevo = document.querySelector(`[data-stock="${CSS.escape(id)}"]`);
+    if (nuevo) { nuevo.classList.add("ring-2", "ring-emerald-400"); nuevo.closest("tr").classList.add("bg-emerald-50"); }
+    siguiente();
   }
 
   // ---------- módulo Gastos ----------
@@ -420,10 +463,12 @@
     document.getElementById("repHasta").addEventListener("change", (e) => { rango.hasta = e.target.value; render(); });
     cont.addEventListener("keydown", (e) => {
       if (e.target.matches("[data-costo]") && e.key === "Enter") { e.preventDefault(); guardarCosto(e.target); }
+      if (e.target.matches("[data-stock]") && e.key === "Enter") { e.preventDefault(); e.target.dataset.porEnter = "1"; guardarStock(e.target); }
       if (e.target.matches("[data-pct]") && e.key === "Enter") { e.preventDefault(); e.target.dataset.porEnter = "1"; cambiarPrecioPorPct(e.target); }
     });
     cont.addEventListener("change", (e) => {
       if (e.target.matches("[data-costo]")) guardarCosto(e.target);
+      if (e.target.matches("[data-stock]")) guardarStock(e.target);
       if (e.target.matches("[data-pct]")) cambiarPrecioPorPct(e.target);
     });
     cont.addEventListener("input", (e) => {

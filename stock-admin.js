@@ -171,6 +171,17 @@
     if (ok) render();
   }
 
+  // Fijar la cantidad desde otra pantalla (Ventas y reportes → Costos)
+  async function fijarStock(productoId, valor) {
+    const v = parseInt(valor);
+    if (isNaN(v) || v < 0) return false;
+    const actual = inventario[productoId] ? inventario[productoId].stock : 0;
+    if (inventario[productoId] && v === actual) return true;
+    const ok = await registrar(productoId, "conteo", v - actual, inventario[productoId] ? `Conteo: había ${actual}, hay ${v}` : "Conteo inicial");
+    if (ok) render();
+    return ok;
+  }
+
   async function guardarMinimo(productoId, valor) {
     const v = Math.max(0, parseInt(valor) || 0);
     const { error } = await sb.from("inventario").update({ stock_minimo: v }).eq("producto_id", productoId);
@@ -285,5 +296,5 @@
     cargar();
   }
 
-  window.StockAdmin = { setup, cargar, render, resumen };
+  window.StockAdmin = { setup, cargar, render, resumen, fijarStock, getStock: (id) => inventario[id] ? inventario[id].stock : undefined, estaCargado: () => cargado };
 })();
