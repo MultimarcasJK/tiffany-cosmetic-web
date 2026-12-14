@@ -282,14 +282,6 @@ function setupEventListeners() {
     });
   }
 
-  // Acceso Administrativo con Candado 🔒 (el login real está en admin.html con Supabase Auth)
-  const adminPadlockBtn = document.getElementById("adminPadlockBtn");
-  if (adminPadlockBtn) {
-    adminPadlockBtn.addEventListener("click", () => {
-      window.location.href = "admin.html";
-    });
-  }
-
   setupGalleryControls();
 
   // Modal de Detalle
