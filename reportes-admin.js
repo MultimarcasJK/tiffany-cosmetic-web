@@ -13,7 +13,8 @@
   let pestana = "resumen";
   let periodo = "mes";
   const rango = { desde: "", hasta: "" };
-  const filtroCostos = { texto: "" };
+  const filtroCostos = { texto: "", estado: "todos", categoria: "" };
+  const fijados = new Set(); // productos que editaste: no desaparecen del filtro hasta que lo cambies
 
   const esc = (v) => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const dinero = (n) => (n < 0 ? "-$" : "$") + Math.abs(parseFloat(n) || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -227,7 +228,19 @@
 
   function vistaCostos() {
     const t = filtroCostos.texto.trim().toLowerCase();
-    const prods = (products || []).filter(p => !t || (nombreProd(p) + " " + (p.categoria || p.category || "")).toLowerCase().includes(t))
+    const cat = (p) => p.categoria || p.category || "";
+    const estados = [
+      ["todos", "Todos", null, () => true],
+      ["disponibles", "Disponibles en la tienda", "bg-emerald-500", p => p.disponible !== false],
+      ["agotados", "Agotados / Ocultos", "bg-red-400", p => p.disponible === false],
+      ["constock", "Con stock", "bg-sky-500", p => (stockDe(p.id) ?? 0) > 0],
+      ["sincontrol", "Sin control de stock", "bg-stone-400", p => stockDe(p.id) === undefined],
+      ["sincosto", "Sin costo", "bg-amber-500", p => costos[p.id] === undefined],
+    ];
+    const pasaEstado = (estados.find(e => e[0] === filtroCostos.estado) || estados[0])[3];
+    const categorias = [...new Set((products || []).map(cat).filter(Boolean))].sort((a, b) => a.localeCompare(b, "es"));
+    const base = (products || []).filter(p => (!t || (nombreProd(p) + " " + cat(p)).toLowerCase().includes(t)) && (!filtroCostos.categoria || cat(p) === filtroCostos.categoria));
+    const prods = base.filter(p => pasaEstado(p) || fijados.has(String(p.id)))
       .sort((a, b) => nombreProd(a).localeCompare(nombreProd(b), "es")); // orden fijo: el producto no se mueve al poner su costo
     const conCosto = (products || []).filter(p => costos[p.id] !== undefined).length;
     // Ganancia en $ y % SOBRE EL COSTO. El % se puede escribir: calcula el precio nuevo.
@@ -241,8 +254,17 @@
     return `
       <div class="p-3 flex flex-col sm:flex-row sm:items-center gap-2 text-xs border-b border-stone-100">
         <input id="costosBuscar" type="search" value="${esc(filtroCostos.texto)}" placeholder="Buscar producto…" class="flex-1 border border-stone-200 rounded-lg p-2">
-        <span class="text-stone-500"><b>${conCosto}</b> de ${(products || []).length} productos con costo · escribe el costo o el % de ganancia (sobre el costo) y presiona Enter</span>
+        <select id="costosCategoria" class="border border-stone-200 rounded-lg p-2 bg-white"><option value="">Todas las categorías</option>${categorias.map(c => `<option ${c === filtroCostos.categoria ? "selected" : ""}>${esc(c)}</option>`).join("")}</select>
+        <span class="text-stone-500"><b>${conCosto}</b> de ${(products || []).length} productos con costo · escribe el costo, el stock o el % y presiona Enter</span>
       </div>
+      <div class="px-3 py-2 flex flex-wrap gap-1.5 text-xs border-b border-stone-100 bg-[#fdf3f8]/60">
+        ${estados.map(([k, txt, punto, fn]) => {
+          const on = filtroCostos.estado === k, n = base.filter(fn).length;
+          return `<button type="button" data-costos-estado="${k}" class="px-3 py-1.5 rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap ${on ? "bg-pink-600 text-white font-bold" : "bg-white border border-[#e9bfdf] text-stone-600 hover:text-stone-900"}">
+            ${punto ? `<span class="w-2 h-2 rounded-full ${punto}"></span>` : ""}${txt}<span class="text-[10px] px-1.5 rounded-full ${on ? "bg-pink-700/60" : "bg-stone-200 text-stone-700"}">${n}</span></button>`;
+        }).join("")}
+      </div>
+      ${prods.length ? "" : `<p class="py-8 text-center text-stone-400 text-xs">No hay productos con este filtro.</p>`}
       <table class="w-full text-left text-xs">
         <thead class="bg-[#fdf3f8] text-stone-700 border-b border-[#e9bfdf] uppercase tracking-wider text-[10px]">
           <tr><th class="py-3 px-4">Producto</th><th class="py-3 px-4 text-right">Precio detal</th><th class="py-3 px-4 text-right">Precio mayor</th><th class="py-3 px-4 text-right">Precio docena</th>
@@ -343,7 +365,7 @@
 
   async function guardarCosto(input) {
     if (!listo) { alert("Primero corre fase5_reportes.sql en Supabase."); return; }
-    const id = input.dataset.costo;
+    const id = input.dataset.costo; fijados.add(String(id));
     const v = input.value.trim();
     if (v === "") {
       if (costos[id] === undefined) return;
@@ -371,7 +393,7 @@
   async function guardarStock(input, auto = false) {
     if (!auto) { clearTimeout(timerStock); timerStock = null; }
     if (guardandoStock) return;
-    const id = input.dataset.stock;
+    const id = input.dataset.stock; fijados.add(String(id));
     const v = input.value.trim();
     const actual = stockDe(id);
     const siguiente = () => enfocar(`[data-pct="${CSS.escape(id)}"][data-campo="precio_unitario"]`) || enfocarSiguienteCosto(id);
@@ -469,6 +491,8 @@
       const pr = e.target.closest("[data-rep-periodo]");
       if (pr) { periodo = pr.dataset.repPeriodo; render(); return; }
       if (e.target.closest("#repDescargarExcel")) exportarExcel();
+      const fe = e.target.closest("[data-costos-estado]");
+      if (fe) { filtroCostos.estado = fe.dataset.costosEstado; fijados.clear(); render(); }
     });
     document.getElementById("repDesde").addEventListener("change", (e) => { rango.desde = e.target.value; render(); });
     document.getElementById("repHasta").addEventListener("change", (e) => { rango.hasta = e.target.value; render(); });
@@ -478,6 +502,7 @@
       if (e.target.matches("[data-pct]") && e.key === "Enter") { e.preventDefault(); e.target.dataset.porEnter = "1"; cambiarPrecioPorPct(e.target); }
     });
     cont.addEventListener("change", (e) => {
+      if (e.target.id === "costosCategoria") { filtroCostos.categoria = e.target.value; fijados.clear(); render(); return; }
       if (e.target.matches("[data-costo]")) guardarCosto(e.target);
       if (e.target.matches("[data-stock]")) guardarStock(e.target);
       if (e.target.matches("[data-pct]")) cambiarPrecioPorPct(e.target);
@@ -495,7 +520,7 @@
         }, 1200);
       }
       if (e.target.id === "costosBuscar") {
-        filtroCostos.texto = e.target.value;
+        filtroCostos.texto = e.target.value; fijados.clear();
         const pos = e.target.selectionStart;
         render();
         const nuevo = document.getElementById("costosBuscar");
@@ -537,7 +562,7 @@
   let cambiandoPrecio = false;
   async function cambiarPrecioPorPct(input) {
     if (cambiandoPrecio) return;
-    const id = input.dataset.pct, campo = input.dataset.campo;
+    const id = input.dataset.pct, campo = input.dataset.campo; fijados.add(String(id));
     const p = (products || []).find(x => String(x.id) === String(id));
     const costo = costos[id];
     const v = parseFloat(input.value);
