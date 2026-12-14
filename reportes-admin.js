@@ -209,15 +209,18 @@
     const prods = (products || []).filter(p => !t || (nombreProd(p) + " " + (p.categoria || p.category || "")).toLowerCase().includes(t))
       .sort((a, b) => (costos[a.id] !== undefined) - (costos[b.id] !== undefined) || nombreProd(a).localeCompare(nombreProd(b), "es"));
     const conCosto = (products || []).filter(p => costos[p.id] !== undefined).length;
-    const margen = (precio, costo) => {
-      if (costo === undefined || !precio) return `<span class="text-stone-300">—</span>`;
-      const g = precio - costo, m = g / precio;
-      return `<div class="font-bold ${m < 0.15 ? "text-red-600" : m < 0.3 ? "text-amber-700" : "text-emerald-700"}">${dinero(g)}</div><div class="text-[10px] text-stone-500">${pct(m)}</div>`;
+    // Ganancia en $ y % SOBRE EL COSTO. El % se puede escribir: calcula el precio nuevo.
+    const margen = (p, campo, precio, costo) => {
+      if (costo === undefined || !costo) return `<span class="text-stone-300">—</span>`;
+      const g = precio - costo, m = g / costo;
+      const cl = m < 0.2 ? "text-red-600" : m < 0.4 ? "text-amber-700" : "text-emerald-700";
+      return `<div class="font-bold ${cl}">${dinero(g)}</div>
+        <div class="inline-flex items-center gap-0.5 mt-0.5"><input type="number" step="1" data-pct="${esc(p.id)}" data-campo="${campo}" value="${isFinite(m) ? Math.round(m * 1000) / 10 : ""}" title="Escribe el % sobre el costo y presiona Enter para cambiar el precio" class="w-16 border border-stone-200 rounded-md px-1 py-0.5 text-right text-[11px] ${cl}"><span class="text-[10px] text-stone-500">%</span></div>`;
     };
     return `
       <div class="p-3 flex flex-col sm:flex-row sm:items-center gap-2 text-xs border-b border-stone-100">
         <input id="costosBuscar" type="search" value="${esc(filtroCostos.texto)}" placeholder="Buscar producto…" class="flex-1 border border-stone-200 rounded-lg p-2">
-        <span class="text-stone-500"><b>${conCosto}</b> de ${(products || []).length} productos con costo · escribe el costo y presiona Enter</span>
+        <span class="text-stone-500"><b>${conCosto}</b> de ${(products || []).length} productos con costo · escribe el costo o el % de ganancia (sobre el costo) y presiona Enter</span>
       </div>
       <table class="w-full text-left text-xs">
         <thead class="bg-[#fdf3f8] text-stone-700 border-b border-[#e9bfdf] uppercase tracking-wider text-[10px]">
@@ -232,9 +235,9 @@
               <td class="py-2 px-4 text-right">${dinero(precioMayor(p))}</td>
               <td class="py-2 px-4 text-right">${dinero(precioDocena(p))}</td>
               <td class="py-2 px-4 text-center"><input type="number" min="0" step="0.01" data-costo="${esc(p.id)}" value="${costos[p.id] ?? ""}" placeholder="$" class="w-20 border border-stone-200 rounded-lg p-1.5 text-right"></td>
-              <td class="py-2 px-4 text-right">${margen(precioDetal(p), costos[p.id])}</td>
-              <td class="py-2 px-4 text-right">${margen(precioMayor(p), costos[p.id])}</td>
-              <td class="py-2 px-4 text-right">${margen(precioDocena(p), costos[p.id])}</td>
+              <td class="py-2 px-4 text-right">${margen(p, "precio_unitario", precioDetal(p), costos[p.id])}</td>
+              <td class="py-2 px-4 text-right">${margen(p, "precio_mayor", precioMayor(p), costos[p.id])}</td>
+              <td class="py-2 px-4 text-right">${margen(p, "precio_docena", precioDocena(p), costos[p.id])}</td>
             </tr>`).join("")}
         </tbody>
       </table>`;
@@ -412,8 +415,12 @@
     document.getElementById("repHasta").addEventListener("change", (e) => { rango.hasta = e.target.value; render(); });
     cont.addEventListener("keydown", (e) => {
       if (e.target.matches("[data-costo]") && e.key === "Enter") { e.preventDefault(); guardarCosto(e.target); }
+      if (e.target.matches("[data-pct]") && e.key === "Enter") { e.preventDefault(); cambiarPrecioPorPct(e.target); }
     });
-    cont.addEventListener("change", (e) => { if (e.target.matches("[data-costo]")) guardarCosto(e.target); });
+    cont.addEventListener("change", (e) => {
+      if (e.target.matches("[data-costo]")) guardarCosto(e.target);
+      if (e.target.matches("[data-pct]")) cambiarPrecioPorPct(e.target);
+    });
     cont.addEventListener("input", (e) => {
       if (e.target.id === "costosBuscar") {
         filtroCostos.texto = e.target.value;
@@ -433,6 +440,32 @@
       if (b) borrarGasto(b.dataset.borrarGasto);
     });
     cargar();
+  }
+
+  // Escribes el % de ganancia sobre el costo → nuevo precio = costo × (1 + %)
+  let cambiandoPrecio = false;
+  async function cambiarPrecioPorPct(input) {
+    if (cambiandoPrecio) return;
+    const id = input.dataset.pct, campo = input.dataset.campo;
+    const p = (products || []).find(x => String(x.id) === String(id));
+    const costo = costos[id];
+    const v = parseFloat(input.value);
+    if (!p || !costo || !isFinite(v)) return;
+    const actual = campo === "precio_unitario" ? precioDetal(p) : campo === "precio_mayor" ? precioMayor(p) : precioDocena(p);
+    const nuevo = r2(costo * (1 + v / 100));
+    if (Math.abs(nuevo - actual) < 0.005) return;
+    const nombreCampo = { precio_unitario: "unitario (1-2)", precio_mayor: "por mayor (3-11)", precio_docena: "por docena (12+)" }[campo];
+    cambiandoPrecio = true;
+    try {
+      if (!confirm(`${nombreProd(p)}\n\nCambiar el precio ${nombreCampo} de ${dinero(actual)} a ${dinero(nuevo)}?\n(costo ${dinero(costo)} + ${v}%)\n\nEl catálogo mostrará el precio nuevo.`)) { render(); return; }
+      const { error } = await sb.from("productos").update({ [campo]: nuevo }).eq("id", p.id);
+      if (error) { alert("No se pudo cambiar el precio: " + error.message); render(); return; }
+      p[campo] = nuevo;
+      const alias = { precio_unitario: "price", precio_mayor: "mayor_price", precio_docena: "docena_price" }[campo];
+      if (alias in p) p[alias] = nuevo;
+      if (typeof renderTable === "function") { try { renderTable(); } catch (_) {} }
+      render();
+    } finally { cambiandoPrecio = false; }
   }
 
   // Costo de un producto desde el formulario de Productos (tabla privada "costos")

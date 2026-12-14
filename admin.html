@@ -1108,7 +1108,7 @@
   <script src="stock-admin.js?v=20261214-13"></script>
   <script src="cobros-admin.js?v=20261214-13"></script>
   <script src="xlsx-mini.js?v=20261214-13"></script>
-  <script src="reportes-admin.js?v=20261214-14"></script>
+  <script src="reportes-admin.js?v=20261214-15"></script>
   <script src="cuentas-admin.js?v=20261214-13"></script>
   <script src="nomina-admin.js?v=20261214-13"></script>
   <script src="cierre-admin.js?v=20261214-13"></script>
@@ -1506,8 +1506,8 @@
         const c = parseFloat(document.getElementById("editCosto").value);
         if (!(c > 0)) { el.innerHTML = "Lo que te cuesta 1 unidad. Solo tú lo ves; el catálogo nunca lo muestra."; return; }
         const f = (id, t) => { const pv = parseFloat(document.getElementById(id).value) || 0; const g = pv - c;
-          return `<span class="${g < 0 ? "text-red-600" : "text-emerald-700"} font-bold">${t}: $${g.toFixed(2)} (${pv ? Math.round(g / pv * 100) : 0}%)</span>`; };
-        el.innerHTML = "Ganancia por unidad · " + [f("editPrice", "Unitario"), f("editMayorPrice", "Mayor"), f("editDocenaPrice", "Docena")].join(" · ");
+          return `<span class="${g < 0 ? "text-red-600" : "text-emerald-700"} font-bold">${t}: $${g.toFixed(2)} (${Math.round(g / c * 100)}%)</span>`; };
+        el.innerHTML = "Ganancia por unidad (% sobre el costo) · " + [f("editPrice", "Unitario"), f("editMayorPrice", "Mayor"), f("editDocenaPrice", "Docena")].join(" · ");
       };
       ["editCosto", "editPrice", "editMayorPrice", "editDocenaPrice"].forEach(i => document.getElementById(i).addEventListener("input", window.actualizarMargenEdit));
 
