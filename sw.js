@@ -5,7 +5,7 @@
 //
 // Al cambiar archivos de la tienda NO hace falta tocar nada aqui.
 // Solo sube VERSION si agregas o quitas archivos de la lista PRECARGA.
-const VERSION = 'tiffany-v1';
+const VERSION = 'tiffany-v2';
 
 const PRECARGA = [
   './',
@@ -40,8 +40,9 @@ self.addEventListener('fetch', (event) => {
   // Supabase, CDNs y WhatsApp los maneja el navegador directo (siempre frescos).
   if (new URL(req.url).origin !== self.location.origin) return;
 
+  // cache: 'no-cache' = siempre pregunta al servidor si hay versión nueva
   event.respondWith(
-    fetch(req)
+    fetch(req.url, { cache: 'no-cache', credentials: 'same-origin' })
       .then((resp) => {
         if (resp && resp.ok) {
           const copia = resp.clone();
