@@ -62,18 +62,19 @@
   }
 
   // Todo lo que entra o sale de una cuenta, con signo (+ entra, − sale)
-  function entradas() {
+  // todo = true: incluye cobros/gastos sin cuenta y todo lo anterior a la fecha de inicio (para el libro)
+  function entradas(todo = false) {
     const nombresPedido = {};
     (typeof orders === "undefined" ? [] : orders).forEach(o => { nombresPedido[o.id] = o.nombre_cliente || "Cliente"; });
     const out = [];
     pagos.forEach(p => {
-      if (p.cuenta_id == null) return;
+      if (p.cuenta_id == null && !todo) return;
       out.push({ dia: diaDe(p.fecha), hora: horaDe(p.fecha), cuenta: p.cuenta_id, monto: r2(p.monto), clase: "cobro", op: r2(p.monto) < 0 ? "Devolución" : "Cobro de pedido", ref: p.referencia || "",
         concepto: `Cobro pedido #${corto(p.pedido_id)}`, detalle: [nombresPedido[p.pedido_id], p.metodo].filter(Boolean).join(" · "),
         pedido: p.pedido_id, pago: p.id, orden: p.id });
     });
     gastos.forEach(g => {
-      if (g.cuenta_id == null) return;
+      if (g.cuenta_id == null && !todo) return;
       out.push({ dia: diaDe(g.fecha), hora: horaReg(g, g.fecha), cuenta: g.cuenta_id, monto: -r2(g.monto), clase: "gasto", op: "Gasto", ref: "",
         concepto: `Gasto · ${g.categoria || "Otros"}`, detalle: g.descripcion || "", gasto: g.id, orden: g.id });
     });
@@ -86,6 +87,7 @@
         out.push({ dia, hora, ref, op: "Transferencia recibida", cuenta: x.cuenta_destino_id, monto: r2(x.monto), clase: "transf", concepto: `Transferencia desde ${nombreDe(x.cuenta_id)}`, detalle: x.descripcion || "", mov: x.id, orden: x.id });
       }
     });
+    if (todo) return out;
     // Solo cuenta lo que pasó desde el día en que empezaste a llevar la cuenta
     return out.filter(e => { const c = cuentaPorId(e.cuenta); return c && e.dia >= String(c.fecha_inicio || "0000-00-00"); });
   }
@@ -750,6 +752,7 @@
 
   window.CuentasAdmin = {
     setup, cargar, render, sugerir, opcionesHtml, nombreDe, resumenDia, ajustar,
+    libro: () => entradas(true), saldos: () => saldos(entradas()), getCuentas: () => cuentas.slice(),
     estaListo: () => listo && activas().length > 0
   };
 })();
