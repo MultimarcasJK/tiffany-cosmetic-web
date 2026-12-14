@@ -138,6 +138,7 @@
     render();
     if (window.SistemaPanel) window.SistemaPanel.render();
     if (window.ClientesAdmin) window.ClientesAdmin.render();
+    if (window.CobrosAdmin) window.CobrosAdmin.render();
   }
 
   // El stock cambia en Supabase al confirmar o cancelar un pedido
@@ -214,6 +215,8 @@
         <tbody class="divide-y divide-stone-100">${filas || `<tr><td colspan="4" class="py-3 text-stone-400">Sin productos registrados.</td></tr>`}</tbody>
         <tfoot><tr><td colspan="3" class="pt-2 text-right font-bold">TOTAL</td><td class="pt-2 pl-2 text-right font-bold text-sm">${dinero(o.total_pagar)}</td></tr></tfoot>
       </table>
+
+      ${window.CobrosAdmin ? window.CobrosAdmin.htmlDetalle(o) : ""}
 
       <label class="block space-y-1">
         <span class="font-semibold text-stone-700">Notas internas (solo tú las ves)</span>

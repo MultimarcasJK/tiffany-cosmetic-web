@@ -48,7 +48,10 @@
   function metricas(lista) {
     const validos = lista.filter(o => estado(o) !== "cancelado");
     const ventas = validos.reduce((s, o) => s + total(o), 0);
-    const cobrado = validos.filter(o => COBRADOS.includes(estado(o))).reduce((s, o) => s + total(o), 0);
+    const C = window.CobrosAdmin;
+    const cobrado = C && C.estaListo()
+      ? validos.reduce((s, o) => s + Math.min(total(o), Math.max(0, C.pagadoDe(o))), 0)
+      : validos.filter(o => COBRADOS.includes(estado(o))).reduce((s, o) => s + total(o), 0);
     return { ventas, cobrado, porCobrar: ventas - cobrado, pedidos: validos.length, ticket: validos.length ? ventas / validos.length : 0 };
   }
 
@@ -144,8 +147,8 @@
 
     document.getElementById("panelKpis").innerHTML =
       kpi("Ventas", dinero(m.ventas), variacion(m.ventas, a.ventas), "text-[#ca305a]") +
-      kpi("Cobrado", dinero(m.cobrado), "pagados, enviados y entregados") +
-      kpi("Por cobrar", dinero(m.porCobrar), "pendientes y confirmados", m.porCobrar > 0 ? "text-amber-700" : "") +
+      kpi("Cobrado", dinero(m.cobrado), "de los pedidos del período") +
+      kpi("Por cobrar", dinero(m.porCobrar), "saldo de esos pedidos", m.porCobrar > 0 ? "text-amber-700" : "") +
       kpi("Pedidos", m.pedidos, `ticket promedio ${dinero(m.ticket)}`) +
       kpi("Clientes nuevos", clientesNuevos, "primera compra en el período");
 
