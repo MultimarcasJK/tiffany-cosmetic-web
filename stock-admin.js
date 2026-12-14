@@ -182,6 +182,18 @@
     return ok;
   }
 
+  async function quitarControl(productoId) {
+    if (!inventario[productoId]) return true;
+    const { error } = await sb.from("inventario").delete().eq("producto_id", productoId);
+    if (error) { alert("No se pudo quitar el control de stock: " + error.message); return false; }
+    // Si el sistema lo había ocultado por llegar a 0, se vuelve a mostrar en la tienda
+    if (inventario[productoId].agotado_auto) await sb.from("productos").update({ disponible: true }).eq("id", productoId);
+    delete inventario[productoId];
+    render();
+    if (typeof fetchProducts === "function") fetchProducts().then(render);
+    return true;
+  }
+
   async function guardarMinimo(productoId, valor) {
     const v = Math.max(0, parseInt(valor) || 0);
     const { error } = await sb.from("inventario").update({ stock_minimo: v }).eq("producto_id", productoId);
@@ -296,5 +308,5 @@
     cargar();
   }
 
-  window.StockAdmin = { setup, cargar, render, resumen, fijarStock, getStock: (id) => inventario[id] ? inventario[id].stock : undefined, estaCargado: () => cargado };
+  window.StockAdmin = { setup, cargar, render, resumen, fijarStock, quitarControl, getStock: (id) => inventario[id] ? inventario[id].stock : undefined, estaCargado: () => cargado };
 })();

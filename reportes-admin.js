@@ -366,16 +366,27 @@
     }, 250);
   }
 
-  let guardandoStock = false;
-  async function guardarStock(input) {
+  let guardandoStock = false, timerStock = null;
+  window.addEventListener("beforeunload", (e) => { if (timerStock || guardandoStock) { e.preventDefault(); e.returnValue = ""; } });
+  async function guardarStock(input, auto = false) {
+    if (!auto) { clearTimeout(timerStock); timerStock = null; }
     if (guardandoStock) return;
     const id = input.dataset.stock;
     const v = input.value.trim();
     const actual = stockDe(id);
     const siguiente = () => enfocar(`[data-pct="${CSS.escape(id)}"][data-campo="precio_unitario"]`) || enfocarSiguienteCosto(id);
+    if (v === "" && actual !== undefined) {
+      // Casilla vacía = quitar el control de stock (para dejarlo en cero se escribe 0)
+      if (!confirm(`¿Quitar el control de stock de este producto?\n\nSi lo que quieres es dejarlo en cero, escribe 0.`)) { input.value = actual; return; }
+      guardandoStock = true;
+      const ok = await window.StockAdmin.quitarControl(id);
+      guardandoStock = false;
+      if (ok) { render(); siguiente(); }
+      return;
+    }
     if (v === "" || (actual !== undefined && parseInt(v) === actual)) { if (input.dataset.porEnter) siguiente(); delete input.dataset.porEnter; return; }
     const n = parseInt(v);
-    if (isNaN(n) || n < 0 || String(n) !== v) { alert("Escribe una cantidad entera, 0 o más."); input.focus(); return; }
+    if (isNaN(n) || n < 0 || String(n) !== v) { if (auto) return; alert("Escribe una cantidad entera, 0 o más."); input.focus(); return; }
     if (!window.StockAdmin || !window.StockAdmin.fijarStock) return;
     guardandoStock = true;
     const ok = await window.StockAdmin.fijarStock(id, n);
@@ -384,7 +395,7 @@
     render();
     const nuevo = document.querySelector(`[data-stock="${CSS.escape(id)}"]`);
     if (nuevo) { nuevo.classList.add("ring-2", "ring-emerald-400"); nuevo.closest("tr").classList.add("bg-emerald-50"); }
-    siguiente();
+    if (!auto) siguiente();
   }
 
   // ---------- módulo Gastos ----------
@@ -472,6 +483,17 @@
       if (e.target.matches("[data-pct]")) cambiarPrecioPorPct(e.target);
     });
     cont.addEventListener("input", (e) => {
+      // El stock se guarda solo al dejar de escribir (no hace falta Enter)
+      if (e.target.matches("[data-stock]")) {
+        clearTimeout(timerStock);
+        const id = e.target.dataset.stock;
+        if (e.target.value.trim() === "") { timerStock = null; return; } // vaciar se confirma con Enter o al salir
+        timerStock = setTimeout(() => {
+          timerStock = null;
+          const el = document.querySelector(`[data-stock="${CSS.escape(id)}"]`);
+          if (el) guardarStock(el, true);
+        }, 1200);
+      }
       if (e.target.id === "costosBuscar") {
         filtroCostos.texto = e.target.value;
         const pos = e.target.selectionStart;
