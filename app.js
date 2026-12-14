@@ -1040,14 +1040,16 @@ ${itemsText}----------------------------------------
   // Guardar pedido automáticamente en la base de datos de Supabase con teléfono
   if (supabaseClient) {
     const orderItems = state.cart.map(item => {
-      const tier = getItemTier(item);
+      const baseId = item.baseProductId || item.id;
+      const tier = getItemTier(item, baseProductTotals[baseId] || item.qty);
       return {
         id: item.id,
         titulo: item.title,
         cantidad: item.qty,
         precio_unitario: tier.price,
         tarifa: tier.label,
-        subtotal: tier.price * item.qty
+        subtotal: tier.price * item.qty,
+        ...(item.aroma ? { variante: `${item.isTono ? "Tono" : "Aroma"}: ${item.aroma}` } : {})
       };
     });
 

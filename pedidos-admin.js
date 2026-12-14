@@ -1,0 +1,414 @@
+// =====================================================================
+// PANEL DE GESTIÓN TIFFANY · FASE 1: PEDIDOS
+// Estados, filtros, detalle, notas internas y pedidos manuales.
+// Usa las variables globales de admin.html: sb (Supabase), orders, products.
+// =====================================================================
+(function () {
+  const ESTADOS = [
+    { id: "pendiente",  nombre: "Pendiente",  clase: "bg-amber-100 text-amber-800 border-amber-200" },
+    { id: "confirmado", nombre: "Confirmado", clase: "bg-sky-100 text-sky-800 border-sky-200" },
+    { id: "pagado",     nombre: "Pagado",     clase: "bg-emerald-100 text-emerald-800 border-emerald-200" },
+    { id: "enviado",    nombre: "Enviado",    clase: "bg-violet-100 text-violet-800 border-violet-200" },
+    { id: "entregado",  nombre: "Entregado",  clase: "bg-stone-200 text-stone-800 border-stone-300" },
+    { id: "cancelado",  nombre: "Cancelado",  clase: "bg-red-100 text-red-700 border-red-200" }
+  ];
+  const ORIGENES = { web: "Tienda web", whatsapp: "WhatsApp", local: "Local", instagram: "Instagram", tiktok: "TikTok", otro: "Otro" };
+
+  const filtro = { estado: "activos", texto: "", desde: "", hasta: "" };
+
+  // ---------- utilidades ----------
+  const esc = (v) => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const dinero = (n) => "$" + (parseFloat(n) || 0).toFixed(2);
+  const estadoDe = (o) => ESTADOS.find(e => e.id === (o.estado_pedido || "pendiente")) || ESTADOS[0];
+  const fechaDe = (o) => new Date(o.fecha_pedido || o.created_at || Date.now());
+  const fechaCorta = (d) => d.toLocaleString("es-EC", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
+  const diaLocal = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
+  function telefonoDe(o) {
+    return o.telefono_cliente || (o.detalle_productos && !Array.isArray(o.detalle_productos) ? o.detalle_productos.telefono : "") || "";
+  }
+  function itemsDe(o) {
+    const d = o.detalle_productos;
+    if (Array.isArray(d)) return d;
+    if (d && typeof d === "object" && Array.isArray(d.items)) return d.items;
+    return [];
+  }
+  function linkWhatsApp(tel) {
+    const limpio = String(tel || "").replace(/[^0-9]/g, "");
+    if (!limpio) return "";
+    return "https://wa.me/" + (limpio.startsWith("0") ? "593" + limpio.substring(1) : limpio);
+  }
+  function badgeEstado(o) {
+    const e = estadoDe(o);
+    return `<span class="px-2 py-0.5 rounded-full border text-[10px] font-bold ${e.clase}">${e.nombre}</span>`;
+  }
+
+  // ---------- filtros ----------
+  function pedidosFiltrados() {
+    const t = filtro.texto.trim().toLowerCase();
+    return orders.filter(o => {
+      const est = o.estado_pedido || "pendiente";
+      if (filtro.estado === "activos" && (est === "entregado" || est === "cancelado")) return false;
+      if (filtro.estado !== "activos" && filtro.estado !== "todos" && est !== filtro.estado) return false;
+      const dia = diaLocal(fechaDe(o));
+      if (filtro.desde && dia < filtro.desde) return false;
+      if (filtro.hasta && dia > filtro.hasta) return false;
+      if (t) {
+        const texto = [o.id, o.nombre_cliente, telefonoDe(o), o.ciudad_cliente, o.direccion_cliente, o.metodo_pago,
+          itemsDe(o).map(i => i.titulo + " " + (i.variante || "")).join(" ")].join(" ").toLowerCase();
+        if (!texto.includes(t)) return false;
+      }
+      return true;
+    });
+  }
+
+  function renderChips() {
+    const cont = document.getElementById("orderStatusChips");
+    if (!cont) return;
+    const cuenta = (id) => orders.filter(o => (o.estado_pedido || "pendiente") === id).length;
+    const activos = orders.filter(o => !["entregado", "cancelado"].includes(o.estado_pedido || "pendiente")).length;
+    const chip = (id, nombre, n, clase) => {
+      const activo = filtro.estado === id;
+      return `<button type="button" data-filtro-estado="${id}" class="px-3 py-1.5 rounded-full border font-semibold transition-all ${activo ? "ring-2 ring-pink-500 " : ""}${clase}">${nombre} <span class="opacity-70">${n}</span></button>`;
+    };
+    cont.innerHTML =
+      chip("activos", "Por atender", activos, "bg-white text-stone-800 border-[#e9bfdf]") +
+      ESTADOS.map(e => chip(e.id, e.nombre, cuenta(e.id), e.clase)).join("") +
+      chip("todos", "Todos", orders.length, "bg-white text-stone-600 border-stone-200");
+    const badge = document.getElementById("ordersCountBadge");
+    if (badge) {
+      const pendientes = cuenta("pendiente");
+      badge.textContent = pendientes;
+      badge.className = pendientes > 0
+        ? "ml-auto bg-amber-400 text-[#430b1b] text-[10px] px-1.5 rounded-full font-bold"
+        : "ml-auto bg-white/20 text-[10px] px-1.5 rounded-full";
+      badge.title = "Pedidos pendientes";
+    }
+  }
+
+  // ---------- tabla ----------
+  function render() {
+    renderChips();
+    const tbody = document.getElementById("ordersTableBody");
+    if (!tbody) return;
+    const lista = pedidosFiltrados();
+
+    const resumen = document.getElementById("orderSummary");
+    if (resumen) {
+      const total = lista.filter(o => o.estado_pedido !== "cancelado").reduce((s, o) => s + (parseFloat(o.total_pagar) || 0), 0);
+      resumen.innerHTML = `Mostrando <b>${lista.length}</b> pedido(s) · Total (sin cancelados): <b>${dinero(total)}</b>`;
+    }
+
+    if (lista.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="8" class="py-8 text-center text-stone-400">${orders.length ? "Ningún pedido coincide con el filtro." : "No hay pedidos registrados aún."}</td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = lista.map(o => {
+      const tel = telefonoDe(o);
+      const wa = linkWhatsApp(tel);
+      const resumenItems = itemsDe(o).map(i => `${i.cantidad}x ${i.titulo}${i.variante ? " (" + i.variante + ")" : ""}`).join(", ");
+      const origen = o.origen && o.origen !== "web" ? `<span class="ml-1 text-[9px] px-1.5 py-0.5 rounded bg-stone-100 text-stone-600">${esc(ORIGENES[o.origen] || o.origen)}</span>` : "";
+      const opciones = ESTADOS.map(e => `<option value="${e.id}" ${e.id === (o.estado_pedido || "pendiente") ? "selected" : ""}>${e.nombre}</option>`).join("");
+      return `
+        <tr class="hover:bg-stone-50/80 transition-colors ${o.estado_pedido === "cancelado" ? "opacity-50" : ""}">
+          <td class="py-2.5 px-4 font-mono text-stone-500">#${esc(o.id)}</td>
+          <td class="py-2.5 px-4 whitespace-nowrap text-stone-500 text-[11px]">${esc(fechaCorta(fechaDe(o)))}</td>
+          <td class="py-2.5 px-4 font-bold text-stone-900">
+            <div>${esc(o.nombre_cliente || "Cliente")}${origen}</div>
+            ${wa ? `<a href="${wa}" target="_blank" rel="noopener" class="inline-flex items-center gap-1 text-[11px] text-emerald-700 font-semibold hover:underline mt-0.5"><i data-lucide="message-circle" class="w-3 h-3"></i> ${esc(tel)}</a>` : ""}
+          </td>
+          <td class="py-2.5 px-4 text-stone-600">${esc(o.ciudad_cliente || "")}</td>
+          <td class="py-2.5 px-4 max-w-xs truncate text-stone-700" title="${esc(resumenItems)}">${esc(resumenItems) || "-"}</td>
+          <td class="py-2.5 px-4 text-right font-bold text-stone-900">${dinero(o.total_pagar)}</td>
+          <td class="py-2.5 px-4">
+            <select data-cambiar-estado="${esc(o.id)}" class="border rounded-lg px-1.5 py-1 text-[11px] font-bold ${estadoDe(o).clase}">${opciones}</select>
+          </td>
+          <td class="py-2.5 px-4 text-right">
+            <button type="button" data-ver-pedido="${esc(o.id)}" class="px-2 py-1 bg-stone-100 hover:bg-stone-200 rounded-lg font-bold text-stone-700">Ver</button>
+          </td>
+        </tr>`;
+    }).join("");
+
+    if (window.lucide) window.lucide.createIcons();
+  }
+
+  // Cuando cambian los pedidos, también se actualizan el Panel y Clientes
+  function renderTodo() {
+    render();
+    if (window.SistemaPanel) window.SistemaPanel.render();
+    if (window.ClientesAdmin) window.ClientesAdmin.render();
+  }
+
+  // ---------- acciones ----------
+  async function cambiarEstado(id, nuevo, selectEl) {
+    const o = orders.find(x => String(x.id) === String(id));
+    if (!o || !sb) return;
+    const anterior = o.estado_pedido || "pendiente";
+    if (nuevo === "cancelado" && !confirm(`¿Cancelar el pedido #${id} de ${o.nombre_cliente || "cliente"}?`)) {
+      if (selectEl) selectEl.value = anterior;
+      return;
+    }
+    const { error } = await sb.from("pedidos").update({ estado_pedido: nuevo }).eq("id", o.id);
+    if (error) {
+      alert("No se pudo cambiar el estado: " + error.message + "\n\nSi es la primera vez, corre fase1_pedidos.sql en Supabase.");
+      if (selectEl) selectEl.value = anterior;
+      return;
+    }
+    o.estado_pedido = nuevo;
+    renderTodo();
+    if (!document.getElementById("orderDetailModal").classList.contains("hidden")) abrirDetalle(o.id);
+  }
+
+  function abrirDetalle(id) {
+    const o = orders.find(x => String(x.id) === String(id));
+    if (!o) return;
+    const tel = telefonoDe(o);
+    const wa = linkWhatsApp(tel);
+    const items = itemsDe(o);
+    document.getElementById("odTitle").innerHTML = `Pedido #${esc(o.id)} ${badgeEstado(o)}`;
+
+    const filas = items.map(i => `
+      <tr>
+        <td class="py-1.5 pr-2">${esc(i.titulo)}${i.variante ? `<div class="text-[10px] text-stone-500">${esc(i.variante)}</div>` : ""}${i.tarifa ? `<div class="text-[10px] text-pink-700">${esc(i.tarifa)}</div>` : ""}</td>
+        <td class="py-1.5 px-2 text-center">${esc(i.cantidad)}</td>
+        <td class="py-1.5 px-2 text-right">${dinero(i.precio_unitario)}</td>
+        <td class="py-1.5 pl-2 text-right font-bold">${dinero(i.subtotal ?? (i.precio_unitario * i.cantidad))}</td>
+      </tr>`).join("");
+
+    const botonesEstado = ESTADOS.map(e => `
+      <button type="button" data-estado-detalle="${e.id}" class="px-2.5 py-1 rounded-full border font-bold ${e.clase} ${e.id === (o.estado_pedido || "pendiente") ? "ring-2 ring-pink-500" : "opacity-70 hover:opacity-100"}">${e.nombre}</button>`).join("");
+
+    document.getElementById("odBody").innerHTML = `
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div class="bg-[#fdf3f8] rounded-xl p-3 space-y-1">
+          <div class="font-bold text-stone-900 text-sm">${esc(o.nombre_cliente || "Cliente")}</div>
+          ${tel ? `<div>📱 ${esc(tel)}</div>` : ""}
+          <div>📍 ${esc(o.ciudad_cliente || "-")}</div>
+          <div class="text-stone-500">${esc(o.direccion_cliente || "")}</div>
+        </div>
+        <div class="bg-stone-50 rounded-xl p-3 space-y-1">
+          <div>🗓️ ${esc(fechaDe(o).toLocaleString("es-EC"))}</div>
+          <div>💳 ${esc(o.metodo_pago || "-")}</div>
+          <div>🛒 Origen: ${esc(ORIGENES[o.origen || "web"] || o.origen)}</div>
+          ${o.fecha_actualizacion ? `<div class="text-stone-400 text-[10px]">Última edición: ${esc(new Date(o.fecha_actualizacion).toLocaleString("es-EC"))}</div>` : ""}
+        </div>
+      </div>
+
+      <div>
+        <div class="font-semibold text-stone-700 mb-1.5">Cambiar estado</div>
+        <div class="flex flex-wrap gap-1.5">${botonesEstado}</div>
+      </div>
+
+      <table class="w-full text-left">
+        <thead class="text-[10px] uppercase text-stone-500 border-b border-stone-100">
+          <tr><th class="py-1.5 pr-2">Producto</th><th class="py-1.5 px-2 text-center">Cant.</th><th class="py-1.5 px-2 text-right">Precio</th><th class="py-1.5 pl-2 text-right">Subtotal</th></tr>
+        </thead>
+        <tbody class="divide-y divide-stone-100">${filas || `<tr><td colspan="4" class="py-3 text-stone-400">Sin productos registrados.</td></tr>`}</tbody>
+        <tfoot><tr><td colspan="3" class="pt-2 text-right font-bold">TOTAL</td><td class="pt-2 pl-2 text-right font-bold text-sm">${dinero(o.total_pagar)}</td></tr></tfoot>
+      </table>
+
+      <label class="block space-y-1">
+        <span class="font-semibold text-stone-700">Notas internas (solo tú las ves)</span>
+        <textarea id="odNotas" rows="3" class="w-full border border-stone-200 rounded-lg p-2" placeholder="Ej.: pagó la mitad, enviar por Servientrega, guía 123…">${esc(o.notas_internas || "")}</textarea>
+      </label>
+
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-stone-100">
+        <button type="button" id="odBorrar" class="px-3 py-1.5 text-red-600 hover:bg-red-50 rounded-lg font-bold">Eliminar pedido</button>
+        <div class="flex gap-2">
+          ${wa ? `<a href="${wa}" target="_blank" rel="noopener" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold flex items-center gap-1"><i data-lucide="message-circle" class="w-3.5 h-3.5"></i>WhatsApp</a>` : ""}
+          <button type="button" id="odGuardarNotas" class="px-3 py-1.5 bg-pink-600 hover:bg-pink-700 text-white rounded-lg font-bold">Guardar notas</button>
+        </div>
+      </div>`;
+
+    const body = document.getElementById("odBody");
+    body.querySelectorAll("[data-estado-detalle]").forEach(b => b.addEventListener("click", () => cambiarEstado(o.id, b.dataset.estadoDetalle)));
+    document.getElementById("odGuardarNotas").addEventListener("click", async (ev) => {
+      const notas = document.getElementById("odNotas").value.trim();
+      ev.target.disabled = true;
+      const { error } = await sb.from("pedidos").update({ notas_internas: notas || null }).eq("id", o.id);
+      ev.target.disabled = false;
+      if (error) { alert("No se pudieron guardar las notas: " + error.message); return; }
+      o.notas_internas = notas || null;
+      ev.target.textContent = "✓ Guardado";
+      setTimeout(() => { ev.target.textContent = "Guardar notas"; }, 1500);
+    });
+    document.getElementById("odBorrar").addEventListener("click", async () => {
+      if (!confirm(`¿Eliminar para siempre el pedido #${o.id}? Si solo no se concretó, mejor márcalo como Cancelado.`)) return;
+      const { error } = await sb.from("pedidos").delete().eq("id", o.id);
+      if (error) { alert("No se pudo eliminar: " + error.message); return; }
+      orders = orders.filter(x => x !== o);
+      cerrarModal("orderDetailModal");
+      renderTodo();
+    });
+
+    abrirModal("orderDetailModal");
+  }
+
+  // ---------- pedido manual ----------
+  const nombreProducto = (p) => p.titulo || p.title || p.nombre || "";
+  function preciosDe(p) {
+    const u = parseFloat(p.precio_unitario ?? p.price) || 0;
+    const m = parseFloat(p.precio_mayor ?? p.mayor_price) || u;
+    const d = parseFloat(p.precio_docena ?? p.docena_price) || m;
+    return { u, m, d };
+  }
+  function precioPorCantidad(p, qty) {
+    const { u, m, d } = preciosDe(p);
+    if (qty >= 12) return { precio: d, tarifa: "Docena y Cajas (12+)" };
+    if (qty >= 3) return { precio: m, tarifa: "Al Mayor (3-11)" };
+    return { precio: u, tarifa: "Precio Unitario (1-2)" };
+  }
+  const buscarProducto = (nombre) => products.find(p => nombreProducto(p).toLowerCase() === String(nombre).trim().toLowerCase());
+
+  function agregarLinea() {
+    const cont = document.getElementById("noLines");
+    const fila = document.createElement("div");
+    fila.className = "grid grid-cols-12 gap-2 items-center no-linea";
+    fila.innerHTML = `
+      <input list="noProductList" placeholder="Producto" class="col-span-6 border border-stone-200 rounded-lg p-2 no-prod">
+      <input placeholder="Tono / aroma" class="col-span-2 border border-stone-200 rounded-lg p-2 no-var">
+      <input type="number" min="1" value="1" class="col-span-1 border border-stone-200 rounded-lg p-2 text-center no-qty" title="Cantidad">
+      <input type="number" min="0" step="0.01" placeholder="Precio" class="col-span-2 border border-stone-200 rounded-lg p-2 text-right no-precio" title="Precio c/u">
+      <button type="button" class="col-span-1 text-stone-400 hover:text-red-600 no-quitar" title="Quitar">✕</button>`;
+    const prod = fila.querySelector(".no-prod"), qty = fila.querySelector(".no-qty"), precio = fila.querySelector(".no-precio");
+    const autoPrecio = () => {
+      const p = buscarProducto(prod.value);
+      if (p && !precio.dataset.manual) precio.value = precioPorCantidad(p, parseInt(qty.value) || 1).precio.toFixed(2);
+      calcularTotal();
+    };
+    prod.addEventListener("change", () => { delete precio.dataset.manual; autoPrecio(); });
+    qty.addEventListener("input", autoPrecio);
+    precio.addEventListener("input", () => { precio.dataset.manual = "1"; calcularTotal(); });
+    fila.querySelector(".no-quitar").addEventListener("click", () => { fila.remove(); calcularTotal(); });
+    cont.appendChild(fila);
+  }
+
+  function leerLineas() {
+    return [...document.querySelectorAll("#noLines .no-linea")].map(f => {
+      const titulo = f.querySelector(".no-prod").value.trim();
+      const cantidad = parseInt(f.querySelector(".no-qty").value) || 0;
+      const precio = parseFloat(f.querySelector(".no-precio").value) || 0;
+      const variante = f.querySelector(".no-var").value.trim();
+      const p = buscarProducto(titulo);
+      const item = {
+        id: p ? p.id : null,
+        titulo: p ? nombreProducto(p) : titulo,
+        cantidad,
+        precio_unitario: precio,
+        tarifa: p ? precioPorCantidad(p, cantidad).tarifa : "Manual",
+        subtotal: Math.round(precio * cantidad * 100) / 100
+      };
+      if (variante) item.variante = variante;
+      return item;
+    }).filter(i => i.titulo && i.cantidad > 0);
+  }
+  function calcularTotal() {
+    const total = leerLineas().reduce((s, i) => s + i.subtotal, 0);
+    document.getElementById("noTotal").textContent = dinero(total);
+    return total;
+  }
+
+  let prefillClienteId = null;
+  function abrirNuevoPedido(prefill) {
+    const form = document.getElementById("newOrderForm");
+    form.reset();
+    prefillClienteId = null;
+    if (prefill && prefill.nombre !== undefined) {
+      document.getElementById("noName").value = prefill.nombre || "";
+      document.getElementById("noPhone").value = prefill.telefono || "";
+      document.getElementById("noCity").value = prefill.ciudad || "";
+      document.getElementById("noAddress").value = prefill.direccion || "";
+      prefillClienteId = prefill.cliente_id ?? null;
+    }
+    document.getElementById("noStatus").innerHTML = ESTADOS.filter(e => e.id !== "cancelado")
+      .map(e => `<option value="${e.id}" ${e.id === "confirmado" ? "selected" : ""}>${e.nombre}</option>`).join("");
+    document.getElementById("noProductList").innerHTML = products
+      .map(p => `<option value="${esc(nombreProducto(p))}">${dinero(preciosDe(p).u)}</option>`).join("");
+    document.getElementById("noLines").innerHTML = "";
+    agregarLinea();
+    calcularTotal();
+    abrirModal("newOrderModal");
+    setTimeout(() => document.getElementById("noName").focus(), 50);
+  }
+
+  async function guardarNuevoPedido(ev) {
+    ev.preventDefault();
+    const items = leerLineas();
+    if (!items.length) { alert("Agrega al menos un producto con cantidad."); return; }
+    const telefono = document.getElementById("noPhone").value.trim();
+    const total = Math.round(calcularTotal() * 100) / 100;
+    const payload = {
+      nombre_cliente: document.getElementById("noName").value.trim(),
+      telefono_cliente: telefono || null,
+      ciudad_cliente: document.getElementById("noCity").value.trim(),
+      direccion_cliente: document.getElementById("noAddress").value.trim(),
+      metodo_pago: document.getElementById("noPayment").value,
+      total_pagar: total,
+      detalle_productos: { telefono, items },
+      estado_pedido: document.getElementById("noStatus").value,
+      origen: document.getElementById("noOrigin").value,
+      notas_internas: document.getElementById("noNotes").value.trim() || null
+    };
+    if (prefillClienteId != null) payload.cliente_id = prefillClienteId;
+    const btn = document.getElementById("noSubmit");
+    btn.disabled = true; btn.textContent = "Guardando…";
+    const { data, error } = await sb.from("pedidos").insert([payload]).select().single();
+    btn.disabled = false; btn.textContent = "Guardar pedido";
+    if (error) { alert("No se pudo guardar el pedido: " + error.message + "\n\nSi es la primera vez, corre fase1_pedidos.sql en Supabase."); return; }
+    orders.unshift(data);
+    cerrarModal("newOrderModal");
+    filtro.estado = "activos";
+    renderTodo();
+    if (window.ClientesAdmin) window.ClientesAdmin.cargar();
+  }
+
+  // ---------- modales ----------
+  function abrirModal(id) { document.getElementById(id).classList.remove("hidden"); if (window.lucide) window.lucide.createIcons(); }
+  function cerrarModal(id) { document.getElementById(id).classList.add("hidden"); }
+
+  // ---------- conexión con admin.html ----------
+  function setup() {
+    document.getElementById("orderStatusChips").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-filtro-estado]");
+      if (b) { filtro.estado = b.dataset.filtroEstado; render(); }
+    });
+    document.getElementById("orderSearch").addEventListener("input", (e) => { filtro.texto = e.target.value; render(); });
+    document.getElementById("orderFrom").addEventListener("change", (e) => { filtro.desde = e.target.value; render(); });
+    document.getElementById("orderTo").addEventListener("change", (e) => { filtro.hasta = e.target.value; render(); });
+
+    const tbody = document.getElementById("ordersTableBody");
+    tbody.addEventListener("change", (e) => {
+      const s = e.target.closest("[data-cambiar-estado]");
+      if (s) cambiarEstado(s.dataset.cambiarEstado, s.value, s);
+    });
+    tbody.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-ver-pedido]");
+      if (b) abrirDetalle(b.dataset.verPedido);
+    });
+
+    document.getElementById("newOrderBtn").addEventListener("click", () => abrirNuevoPedido());
+    // Si el WhatsApp ya es de un cliente, se llenan sus datos
+    document.getElementById("noPhone").addEventListener("change", (e) => {
+      const c = window.ClientesAdmin && window.ClientesAdmin.buscarPorTelefono(e.target.value);
+      if (!c) return;
+      const poner = (id, v) => { const el = document.getElementById(id); if (!el.value.trim() && v) el.value = v; };
+      poner("noName", c.nombre); poner("noCity", c.ciudad); poner("noAddress", c.direccion);
+    });
+    document.getElementById("noAddLine").addEventListener("click", agregarLinea);
+    document.getElementById("newOrderForm").addEventListener("submit", guardarNuevoPedido);
+
+    document.querySelectorAll("[data-close-modal]").forEach(b => b.addEventListener("click", () => cerrarModal(b.dataset.closeModal)));
+    ["orderDetailModal", "newOrderModal"].forEach(id => {
+      const m = document.getElementById(id);
+      m.addEventListener("click", (e) => { if (e.target === m) cerrarModal(id); });
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") ["orderDetailModal", "newOrderModal"].forEach(cerrarModal);
+    });
+  }
+
+  window.PedidosAdmin = { setup, render, ESTADOS, abrirDetalle, nuevoPedido: abrirNuevoPedido };
+  // admin.html llama a renderOrdersTable() cada vez que llegan los pedidos de Supabase
+  window.renderOrdersTable = renderTodo;
+})();
