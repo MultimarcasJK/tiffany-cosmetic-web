@@ -368,6 +368,14 @@
       fecha: f.get("fecha") || iso(new Date()), categoria: f.get("categoria") || "Otros",
       descripcion: String(f.get("descripcion") || "").trim() || null, metodo: f.get("metodo") || null, monto
     };
+    // Si ya tienes cuentas, "Pagado con" es la cuenta de donde salió el dinero
+    const K = window.CuentasAdmin;
+    if (K && K.estaListo() && /^\d+$/.test(String(datos.metodo || ""))) {
+      datos.cuenta_id = Number(datos.metodo);
+      datos.metodo = K.nombreDe(datos.cuenta_id) || null;
+    } else if (K && K.estaListo() && !datos.metodo) {
+      datos.metodo = "Otro";
+    }
     const { data, error } = await sb.from("gastos").insert([datos]).select().single();
     if (error) { alert("No se pudo guardar el gasto: " + error.message); return; }
     gastos.unshift(data);
@@ -375,6 +383,7 @@
     ev.target.reset();
     ev.target.querySelector("[name=fecha]").value = iso(new Date());
     renderGastos(); render();
+    if (K) K.cargar();
   }
 
   async function borrarGasto(id) {
@@ -384,6 +393,7 @@
     if (error) { alert("No se pudo eliminar: " + error.message); return; }
     gastos = gastos.filter(x => x !== g);
     renderGastos(); render();
+    if (window.CuentasAdmin) window.CuentasAdmin.cargar();
   }
 
   function setup() {

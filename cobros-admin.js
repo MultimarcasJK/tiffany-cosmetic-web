@@ -33,6 +33,7 @@
     return Math.round(((parseFloat(o.total_pagar) || 0) - pagadoDe(o)) * 100) / 100;
   }
   const lista = () => (typeof orders === "undefined" ? [] : orders);
+  const cuentasListas = () => !!(window.CuentasAdmin && window.CuentasAdmin.estaListo());
 
   async function cargar() {
     if (typeof sb === "undefined" || !sb) return;
@@ -182,6 +183,8 @@
           <input name="monto" type="number" step="0.01" min="0.01" required value="${saldo ? saldo.toFixed(2) : ""}" class="w-full border border-stone-200 rounded-lg p-2 text-right font-bold"></label>
         <label class="space-y-1"><span class="font-semibold text-stone-700">Método</span>
           <select name="metodo" class="w-full border border-stone-200 rounded-lg p-2">${opciones}</select></label>
+        ${cuentasListas() ? `<label class="space-y-1 sm:col-span-2"><span class="font-semibold text-stone-700">Entró a la cuenta</span>
+          <select name="cuenta_id" class="w-full border border-stone-200 rounded-lg p-2">${window.CuentasAdmin.opcionesHtml(window.CuentasAdmin.sugerir(metodoPedido))}</select></label>` : ""}
         <label class="space-y-1"><span class="font-semibold text-stone-700">Fecha</span>
           <input name="fecha" type="date" value="${iso(new Date())}" class="w-full border border-stone-200 rounded-lg p-2"></label>
         <label class="space-y-1"><span class="font-semibold text-stone-700">N° de comprobante / referencia</span>
@@ -196,7 +199,14 @@
         </div>
       </form>`;
     document.getElementById("pagoModalTitulo").textContent = `Registrar pago · Pedido #${corto(o.id)} · ${o.nombre_cliente || "Cliente"}`;
-    document.getElementById("pagoForm").addEventListener("submit", (ev) => guardarPago(ev, o));
+    const formPago = document.getElementById("pagoForm");
+    formPago.addEventListener("submit", (ev) => guardarPago(ev, o));
+    // Al cambiar el método, se sugiere la cuenta que corresponde
+    formPago.querySelector("[name=metodo]").addEventListener("change", (e) => {
+      const sel = formPago.querySelector("[name=cuenta_id]");
+      const sug = cuentasListas() ? window.CuentasAdmin.sugerir(e.target.value) : null;
+      if (sel && sug) sel.value = String(sug);
+    });
     document.getElementById("pagoModal").classList.remove("hidden");
     if (window.lucide) window.lucide.createIcons();
   }
@@ -223,7 +233,8 @@
         pedido_id: o.id, monto, metodo: f.get("metodo"), fecha,
         referencia: String(f.get("referencia") || "").trim() || null,
         nota: String(f.get("nota") || "").trim() || null,
-        comprobante
+        comprobante,
+        ...(cuentasListas() ? { cuenta_id: f.get("cuenta_id") ? Number(f.get("cuenta_id")) : null } : {})
       }]);
       if (error) { alert("No se pudo guardar el pago: " + error.message); return; }
       document.getElementById("pagoModal").classList.add("hidden");
@@ -236,6 +247,7 @@
   // Un pago puede cambiar el estado del pedido (y el stock): recargar todo
   async function despuesDeCambio(pedidoId) {
     await cargar();
+    if (window.CuentasAdmin) window.CuentasAdmin.cargar();
     if (typeof fetchOrders === "function") await fetchOrders();
     if (window.StockAdmin) window.StockAdmin.cargar();
     const detalle = document.getElementById("orderDetailModal");

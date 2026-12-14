@@ -156,9 +156,14 @@
     if (!C || !C.estaListo() || !["pagado", "enviado", "entregado"].includes(o.estado_pedido)) return;
     const saldo = C.saldoDe(o);
     if (saldo <= 0.009) return;
-    const { error } = await sb.from("pagos").insert([{ pedido_id: o.id, monto: saldo, metodo: o.metodo_pago || "Efectivo", nota: "Registrado al marcar el pedido como " + o.estado_pedido }]);
+    const metodo = o.metodo_pago || "Efectivo";
+    const fila = { pedido_id: o.id, monto: saldo, metodo, nota: "Registrado al marcar el pedido como " + o.estado_pedido };
+    const K = window.CuentasAdmin;
+    if (K && K.estaListo()) fila.cuenta_id = K.sugerir(metodo);
+    const { error } = await sb.from("pagos").insert([fila]);
     if (error) console.warn("No se pudo registrar el pago automático:", error.message);
     await C.cargar();
+    if (K) K.cargar();
   }
 
   // ---------- acciones ----------
