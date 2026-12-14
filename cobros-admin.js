@@ -312,6 +312,6 @@
 
   window.CobrosAdmin = {
     setup, cargar, render, htmlDetalle, abrirPago,
-    pagadoDe, saldoDe, estaListo: () => listo
+    pagadoDe, saldoDe, estaListo: () => listo, getPagos: () => pagos
   };
 })();

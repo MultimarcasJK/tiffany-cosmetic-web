@@ -1,0 +1,426 @@
+// =====================================================================
+// SISTEMA TIFFANY · FASE 5: VENTAS, GASTOS Y REPORTES
+// Ganancia del período, resumen por mes, rentabilidad por producto,
+// costos privados, gastos del negocio y exportación a Excel.
+// Usa las variables globales de admin.html: sb, orders y products.
+// =====================================================================
+(function () {
+  const CATEGORIAS_GASTO = ["Envíos", "Publicidad", "Empaques", "Compras varias", "Arriendo", "Servicios", "Sueldos", "Comisiones", "Otros"];
+  let costos = {};     // producto_id -> costo
+  let gastos = [];
+  let listo = false;
+  let cargado = false;
+  let pestana = "resumen";
+  let periodo = "mes";
+  const rango = { desde: "", hasta: "" };
+  const filtroCostos = { texto: "" };
+
+  const esc = (v) => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const dinero = (n) => (n < 0 ? "-$" : "$") + Math.abs(parseFloat(n) || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const pct = (n) => (isFinite(n) ? (n * 100).toFixed(1) : "0.0") + "%";
+  const r2 = (n) => Math.round((parseFloat(n) || 0) * 100) / 100;
+  const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const deIso = (s) => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
+  const fechaDe = (o) => new Date(o.fecha_pedido || o.created_at || Date.now());
+  const nombreProd = (p) => p.titulo || p.title || "Sin título";
+  const precioDetal = (p) => parseFloat(p.precio_unitario ?? p.price) || 0;
+  const precioMayor = (p) => parseFloat(p.precio_mayor ?? p.mayor_price) || precioDetal(p);
+  const itemsDe = (o) => Array.isArray(o.detalle_productos) ? o.detalle_productos : (o.detalle_productos && Array.isArray(o.detalle_productos.items) ? o.detalle_productos.items : []);
+  const baseId = (id) => String(id || "").split("__")[0];
+  const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+  const pedidosOk = () => (typeof orders === "undefined" ? [] : orders).filter(o => (o.estado_pedido || "pendiente") !== "cancelado");
+
+  // ---------- datos ----------
+  async function cargar() {
+    if (typeof sb === "undefined" || !sb) return;
+    const [c, g] = await Promise.all([
+      sb.from("costos").select("*"),
+      sb.from("gastos").select("*").order("fecha", { ascending: false })
+    ]);
+    listo = !c.error && !g.error;
+    costos = {};
+    (c.data || []).forEach(r => { costos[r.producto_id] = parseFloat(r.costo); });
+    gastos = g.data || [];
+    document.querySelectorAll(".reportesAviso").forEach(a => {
+      a.textContent = "Falta un paso: corre fase5_reportes.sql en Supabase para guardar costos y gastos.";
+      a.classList.toggle("hidden", listo);
+    });
+    cargado = true;
+    render();
+    renderGastos();
+  }
+
+  function periodoActual() {
+    const hoy = new Date();
+    let desde, hasta;
+    if (periodo === "mes") { desde = new Date(hoy.getFullYear(), hoy.getMonth(), 1); hasta = new Date(hoy.getFullYear(), hoy.getMonth() + 1, 1); }
+    else if (periodo === "mesAnterior") { desde = new Date(hoy.getFullYear(), hoy.getMonth() - 1, 1); hasta = new Date(hoy.getFullYear(), hoy.getMonth(), 1); }
+    else if (periodo === "anio") { desde = new Date(hoy.getFullYear(), 0, 1); hasta = new Date(hoy.getFullYear() + 1, 0, 1); }
+    else {
+      desde = rango.desde ? deIso(rango.desde) : new Date(hoy.getFullYear(), hoy.getMonth(), 1);
+      hasta = rango.hasta ? new Date(deIso(rango.hasta).getTime() + 86400000) : new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() + 1);
+    }
+    return { desde, hasta };
+  }
+  const textoPeriodo = (p) => `${p.desde.toLocaleDateString("es-EC", { day: "numeric", month: "short", year: "numeric" })} – ${new Date(p.hasta - 86400000).toLocaleDateString("es-EC", { day: "numeric", month: "short", year: "numeric" })}`;
+
+  // Estado de resultados de un período
+  function resultados(desde, hasta) {
+    const ps = pedidosOk().filter(o => { const f = fechaDe(o); return f >= desde && f < hasta; });
+    let ventas = 0, costo = 0, sinCosto = 0;
+    const porProducto = {};
+    ps.forEach(o => {
+      ventas += parseFloat(o.total_pagar) || 0;
+      itemsDe(o).forEach(i => {
+        const id = baseId(i.id), cant = parseInt(i.cantidad) || 0;
+        const sub = parseFloat(i.subtotal ?? (i.precio_unitario * cant)) || 0;
+        const k = id || i.titulo;
+        const pr = porProducto[k] = porProducto[k] || { titulo: i.titulo, unidades: 0, ventas: 0, costo: 0, conCosto: true };
+        pr.unidades += cant; pr.ventas += sub;
+        if (id && costos[id] !== undefined) { const c = costos[id] * cant; costo += c; pr.costo += c; }
+        else { sinCosto += cant; pr.conCosto = false; }
+      });
+    });
+    const desdeIso = iso(desde), hastaIso = iso(new Date(hasta - 86400000));
+    const gs = gastos.filter(g => g.fecha >= desdeIso && g.fecha <= hastaIso);
+    const totalGastos = gs.reduce((s, g) => s + (parseFloat(g.monto) || 0), 0);
+    const porCategoria = {};
+    gs.forEach(g => { porCategoria[g.categoria] = (porCategoria[g.categoria] || 0) + (parseFloat(g.monto) || 0); });
+    const bruta = ventas - costo;
+    return { pedidos: ps, ventas, costo, bruta, gastos: totalGastos, neta: bruta - totalGastos, sinCosto, porProducto, porCategoria, listaGastos: gs };
+  }
+
+  // ---------- módulo Reportes ----------
+  function render() {
+    const cont = document.getElementById("reportesContenido");
+    if (!cont) return;
+    document.querySelectorAll("[data-rep-pestana]").forEach(b => {
+      b.className = "px-3 py-1.5 rounded-lg whitespace-nowrap " + (b.dataset.repPestana === pestana ? "bg-pink-600 text-white font-bold" : "text-stone-600 hover:text-stone-900");
+    });
+    document.querySelectorAll("[data-rep-periodo]").forEach(b => {
+      b.className = "px-3 py-1.5 rounded-lg whitespace-nowrap " + (b.dataset.repPeriodo === periodo ? "bg-[#ca305a] text-white font-bold" : "text-stone-600 hover:text-stone-900");
+    });
+    const conPeriodo = pestana !== "costos";
+    document.getElementById("repPeriodoBox").classList.toggle("hidden", !conPeriodo);
+    const fechas = document.getElementById("repFechas");
+    fechas.classList.toggle("hidden", !(conPeriodo && periodo === "rango"));
+    fechas.classList.toggle("flex", conPeriodo && periodo === "rango");
+
+    if (!cargado) { cont.innerHTML = `<p class="py-8 text-center text-stone-400 text-xs">Cargando…</p>`; return; }
+    if (pestana === "resumen") cont.innerHTML = vistaResumen();
+    else if (pestana === "productos") cont.innerHTML = vistaProductos();
+    else if (pestana === "costos") cont.innerHTML = vistaCostos();
+    else cont.innerHTML = vistaExportar();
+  }
+
+  function fila(titulo, valor, opts = {}) {
+    return `<div class="flex justify-between py-2 ${opts.borde ? "border-t-2 border-[#e9bfdf] mt-1 pt-3" : "border-b border-stone-100"}">
+      <span class="${opts.fuerte ? "font-extrabold text-stone-900" : "text-stone-600"} ${opts.sangria ? "pl-4" : ""}">${titulo}</span>
+      <span class="font-bold ${opts.clase || "text-stone-900"}">${valor}</span></div>`;
+  }
+
+  function vistaResumen() {
+    const p = periodoActual();
+    const r = resultados(p.desde, p.hasta);
+    const k = (t, v, d, c = "") => `<div class="kpi"><div class="kpi-titulo">${t}</div><div class="kpi-valor ${c}">${v}</div><div class="text-[11px] text-stone-500 mt-1">${d}</div></div>`;
+
+    // Últimos 12 meses
+    const hoy = new Date();
+    const meses = [];
+    for (let i = 11; i >= 0; i--) {
+      const d = new Date(hoy.getFullYear(), hoy.getMonth() - i, 1), h = new Date(hoy.getFullYear(), hoy.getMonth() - i + 1, 1);
+      meses.push({ etiqueta: `${MESES[d.getMonth()]} ${d.getFullYear()}`, ...resultados(d, h) });
+    }
+    const max = Math.max(1, ...meses.map(m => Math.max(m.ventas, Math.abs(m.neta))));
+
+    return `
+      <div class="p-4 space-y-4">
+        <div class="text-xs text-stone-500">${textoPeriodo(p)}</div>
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          ${k("Ventas", dinero(r.ventas), `${r.pedidos.length} pedidos (sin cancelados)`, "text-[#ca305a]")}
+          ${k("Ganancia bruta", dinero(r.bruta), `margen ${pct(r.ventas ? r.bruta / r.ventas : 0)}`)}
+          ${k("Gastos", dinero(r.gastos), `${r.listaGastos.length} gastos`, r.gastos ? "text-red-600" : "")}
+          ${k("Ganancia neta", dinero(r.neta), `margen neto ${pct(r.ventas ? r.neta / r.ventas : 0)}`, r.neta < 0 ? "text-red-600" : "text-emerald-700")}
+        </div>
+        ${r.sinCosto ? `<div class="text-xs font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">⚠️ ${r.sinCosto} unidad(es) vendidas no tienen costo cargado, así que la ganancia sale más alta de lo real. Cárgalos en la pestaña <button type="button" data-rep-pestana="costos" class="underline">Costos</button>.</div>` : ""}
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
+          <div class="kpi">
+            <h3 class="font-bold text-stone-900 text-sm mb-2">Estado de resultados</h3>
+            ${fila("Ventas", dinero(r.ventas))}
+            ${fila("(−) Costo de lo vendido", dinero(-r.costo), { clase: "text-red-600" })}
+            ${fila("Ganancia bruta", dinero(r.bruta), { fuerte: true })}
+            ${Object.entries(r.porCategoria).sort((a, b) => b[1] - a[1]).map(([c, v]) => fila("(−) " + esc(c), dinero(-v), { sangria: true, clase: "text-red-600" })).join("") || fila("(−) Gastos", dinero(0), { sangria: true })}
+            ${fila("Ganancia neta", dinero(r.neta), { fuerte: true, borde: true, clase: r.neta < 0 ? "text-red-600" : "text-emerald-700" })}
+          </div>
+          <div class="kpi">
+            <h3 class="font-bold text-stone-900 text-sm mb-2">Últimos 12 meses</h3>
+            <div class="space-y-1.5">
+              ${meses.map(m => `
+                <div class="grid grid-cols-12 items-center gap-2">
+                  <span class="col-span-2 text-stone-500">${m.etiqueta}</span>
+                  <div class="col-span-6 space-y-0.5">
+                    <div class="h-1.5 rounded-full bg-[#ca305a]" style="width:${Math.max(1, m.ventas / max * 100)}%"></div>
+                    <div class="h-1.5 rounded-full ${m.neta < 0 ? "bg-red-400" : "bg-emerald-500"}" style="width:${Math.max(1, Math.abs(m.neta) / max * 100)}%"></div>
+                  </div>
+                  <span class="col-span-2 text-right font-bold">${dinero(m.ventas)}</span>
+                  <span class="col-span-2 text-right font-bold ${m.neta < 0 ? "text-red-600" : "text-emerald-700"}">${dinero(m.neta)}</span>
+                </div>`).join("")}
+            </div>
+            <div class="flex gap-4 mt-3 text-[10px] text-stone-500">
+              <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-[#ca305a]"></span>Ventas</span>
+              <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-500"></span>Ganancia neta</span>
+            </div>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  function vistaProductos() {
+    const p = periodoActual();
+    const r = resultados(p.desde, p.hasta);
+    const lista = Object.values(r.porProducto).sort((a, b) => (b.ventas - b.costo) - (a.ventas - a.costo));
+    if (!lista.length) return `<p class="py-8 text-center text-stone-400 text-xs">No hay ventas en este período.</p>`;
+    return `
+      <div class="px-4 pt-3 text-xs text-stone-500">${textoPeriodo(p)} · ordenado por ganancia</div>
+      <table class="w-full text-left text-xs mt-2">
+        <thead class="bg-[#fdf3f8] text-stone-700 border-y border-[#e9bfdf] uppercase tracking-wider text-[10px]">
+          <tr><th class="py-3 px-4">Producto</th><th class="py-3 px-4 text-center">Unidades</th><th class="py-3 px-4 text-right">Ventas</th>
+              <th class="py-3 px-4 text-right">Costo</th><th class="py-3 px-4 text-right">Ganancia</th><th class="py-3 px-4 text-right">Margen</th></tr>
+        </thead>
+        <tbody class="divide-y divide-stone-100">
+          ${lista.map(x => {
+            const g = x.ventas - x.costo;
+            return `<tr class="hover:bg-stone-50/80">
+              <td class="py-2 px-4 font-semibold text-stone-900">${esc(x.titulo)}${x.conCosto ? "" : ` <span class="text-[10px] text-amber-700 font-bold">sin costo</span>`}</td>
+              <td class="py-2 px-4 text-center">${x.unidades}</td>
+              <td class="py-2 px-4 text-right">${dinero(x.ventas)}</td>
+              <td class="py-2 px-4 text-right text-stone-500">${x.conCosto ? dinero(x.costo) : "—"}</td>
+              <td class="py-2 px-4 text-right font-bold ${x.conCosto ? (g < 0 ? "text-red-600" : "text-emerald-700") : "text-stone-400"}">${x.conCosto ? dinero(g) : "—"}</td>
+              <td class="py-2 px-4 text-right">${x.conCosto && x.ventas ? pct(g / x.ventas) : "—"}</td>
+            </tr>`;
+          }).join("")}
+        </tbody>
+      </table>`;
+  }
+
+  function vistaCostos() {
+    const t = filtroCostos.texto.trim().toLowerCase();
+    const prods = (products || []).filter(p => !t || (nombreProd(p) + " " + (p.categoria || p.category || "")).toLowerCase().includes(t))
+      .sort((a, b) => (costos[a.id] !== undefined) - (costos[b.id] !== undefined) || nombreProd(a).localeCompare(nombreProd(b), "es"));
+    const conCosto = (products || []).filter(p => costos[p.id] !== undefined).length;
+    const margen = (precio, costo) => {
+      if (costo === undefined || !precio) return `<span class="text-stone-300">—</span>`;
+      const m = (precio - costo) / precio;
+      return `<span class="font-bold ${m < 0.15 ? "text-red-600" : m < 0.3 ? "text-amber-700" : "text-emerald-700"}">${pct(m)}</span>`;
+    };
+    return `
+      <div class="p-3 flex flex-col sm:flex-row sm:items-center gap-2 text-xs border-b border-stone-100">
+        <input id="costosBuscar" type="search" value="${esc(filtroCostos.texto)}" placeholder="Buscar producto…" class="flex-1 border border-stone-200 rounded-lg p-2">
+        <span class="text-stone-500"><b>${conCosto}</b> de ${(products || []).length} productos con costo · escribe el costo y presiona Enter</span>
+      </div>
+      <table class="w-full text-left text-xs">
+        <thead class="bg-[#fdf3f8] text-stone-700 border-b border-[#e9bfdf] uppercase tracking-wider text-[10px]">
+          <tr><th class="py-3 px-4">Producto</th><th class="py-3 px-4 text-right">Precio detal</th><th class="py-3 px-4 text-right">Precio mayor</th>
+              <th class="py-3 px-4 text-center">Costo unitario</th><th class="py-3 px-4 text-right">Margen detal</th><th class="py-3 px-4 text-right">Margen mayor</th></tr>
+        </thead>
+        <tbody class="divide-y divide-stone-100">
+          ${prods.map(p => `
+            <tr class="hover:bg-stone-50/80">
+              <td class="py-2 px-4 font-semibold text-stone-900 max-w-xs truncate" title="${esc(nombreProd(p))}">${esc(nombreProd(p))}</td>
+              <td class="py-2 px-4 text-right">${dinero(precioDetal(p))}</td>
+              <td class="py-2 px-4 text-right">${dinero(precioMayor(p))}</td>
+              <td class="py-2 px-4 text-center"><input type="number" min="0" step="0.01" data-costo="${esc(p.id)}" value="${costos[p.id] ?? ""}" placeholder="$" class="w-20 border border-stone-200 rounded-lg p-1.5 text-right"></td>
+              <td class="py-2 px-4 text-right">${margen(precioDetal(p), costos[p.id])}</td>
+              <td class="py-2 px-4 text-right">${margen(precioMayor(p), costos[p.id])}</td>
+            </tr>`).join("")}
+        </tbody>
+      </table>`;
+  }
+
+  function vistaExportar() {
+    const p = periodoActual();
+    const r = resultados(p.desde, p.hasta);
+    return `
+      <div class="p-6 text-center space-y-3">
+        <div class="text-4xl">📊</div>
+        <h3 class="font-bold text-stone-900 text-sm">Descargar Excel del período</h3>
+        <p class="text-xs text-stone-500">${textoPeriodo(p)} · ${r.pedidos.length} pedidos · ${r.listaGastos.length} gastos</p>
+        <p class="text-[11px] text-stone-400 max-w-md mx-auto">Incluye 6 hojas: Resumen, Pedidos, Productos vendidos, Pagos, Gastos y Clientes. Los números quedan como números para que puedas sumar y filtrar.</p>
+        <button type="button" id="repDescargarExcel" class="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-xs inline-flex items-center gap-2">
+          <i data-lucide="download" class="w-4 h-4"></i>Descargar Excel
+        </button>
+      </div>`;
+  }
+
+  function exportarExcel() {
+    const p = periodoActual();
+    const r = resultados(p.desde, p.hasta);
+    const fecha = (d) => new Date(d).toLocaleString("es-EC");
+    const pagos = window.CobrosAdmin && window.CobrosAdmin.getPagos ? window.CobrosAdmin.getPagos() : [];
+    const enPeriodo = (d) => { const f = new Date(d); return f >= p.desde && f < p.hasta; };
+    const pagado = (o) => window.CobrosAdmin ? window.CobrosAdmin.pagadoDe(o) : 0;
+    const todosPedidos = (typeof orders === "undefined" ? [] : orders).filter(o => enPeriodo(fechaDe(o)));
+
+    const resumen = [
+      ["Concepto", "Valor"],
+      ["Período", textoPeriodo(p)],
+      ["Pedidos (sin cancelados)", r.pedidos.length],
+      ["Ventas", r2(r.ventas)],
+      ["Costo de lo vendido", r2(r.costo)],
+      ["Ganancia bruta", r2(r.bruta)],
+      ...Object.entries(r.porCategoria).map(([c, v]) => ["Gasto: " + c, r2(v)]),
+      ["Total gastos", r2(r.gastos)],
+      ["Ganancia neta", r2(r.neta)],
+      ["Unidades vendidas sin costo cargado", r.sinCosto]
+    ];
+    const hojaPedidos = [["N°", "Fecha", "Cliente", "Teléfono", "Ciudad", "Origen", "Estado", "Método de pago", "Total", "Pagado", "Saldo", "Productos", "Notas internas"],
+      ...todosPedidos.map(o => {
+        const items = itemsDe(o).map(i => `${i.cantidad}x ${i.titulo}${i.variante ? " (" + i.variante + ")" : ""}`).join(", ");
+        const pg = pagado(o);
+        return [o.id, fecha(fechaDe(o)), o.nombre_cliente || "", o.telefono_cliente || "", o.ciudad_cliente || "", o.origen || "web", o.estado_pedido || "pendiente",
+          o.metodo_pago || "", r2(o.total_pagar), r2(pg), o.estado_pedido === "cancelado" ? 0 : r2((parseFloat(o.total_pagar) || 0) - pg), items, o.notas_internas || ""];
+      })];
+    const hojaProductos = [["Pedido", "Fecha", "Cliente", "Producto", "Tono / aroma", "Cantidad", "Precio unitario", "Subtotal", "Costo unitario", "Costo total", "Ganancia"],
+      ...r.pedidos.flatMap(o => itemsDe(o).map(i => {
+        const c = costos[baseId(i.id)];
+        const cant = parseInt(i.cantidad) || 0, sub = r2(i.subtotal ?? (i.precio_unitario * cant));
+        return [o.id, fecha(fechaDe(o)), o.nombre_cliente || "", i.titulo || "", i.variante || "", cant, r2(i.precio_unitario), sub,
+          c === undefined ? "" : r2(c), c === undefined ? "" : r2(c * cant), c === undefined ? "" : r2(sub - c * cant)];
+      }))];
+    const nombresPedido = {};
+    (orders || []).forEach(o => { nombresPedido[o.id] = o.nombre_cliente || ""; });
+    const hojaPagos = [["Fecha", "Pedido", "Cliente", "Método", "Referencia", "Nota", "Monto"],
+      ...pagos.filter(x => enPeriodo(x.fecha)).map(x => [fecha(x.fecha), x.pedido_id, nombresPedido[x.pedido_id] || "", x.metodo || "", x.referencia || "", x.nota || "", r2(x.monto)])];
+    const hojaGastos = [["Fecha", "Categoría", "Descripción", "Método", "Monto"],
+      ...r.listaGastos.map(g => [g.fecha, g.categoria, g.descripcion || "", g.metodo || "", r2(g.monto)])];
+    const clientes = {};
+    r.pedidos.forEach(o => {
+      const k = String(o.telefono_cliente || o.nombre_cliente || "").replace(/[^0-9a-z]/gi, "").toLowerCase();
+      const c = clientes[k] = clientes[k] || { nombre: o.nombre_cliente || "", tel: o.telefono_cliente || "", ciudad: o.ciudad_cliente || "", pedidos: 0, total: 0 };
+      c.pedidos++; c.total += parseFloat(o.total_pagar) || 0;
+    });
+    const hojaClientes = [["Cliente", "Teléfono", "Ciudad", "Pedidos", "Total comprado"],
+      ...Object.values(clientes).sort((a, b) => b.total - a.total).map(c => [c.nombre, c.tel, c.ciudad, c.pedidos, r2(c.total)])];
+
+    const nombre = `Tiffany-reporte-${iso(p.desde)}-a-${iso(new Date(p.hasta - 86400000))}.xlsx`;
+    window.XlsxMini.descargar(nombre, [
+      { nombre: "Resumen", filas: resumen },
+      { nombre: "Pedidos", filas: hojaPedidos },
+      { nombre: "Productos vendidos", filas: hojaProductos },
+      { nombre: "Pagos", filas: hojaPagos },
+      { nombre: "Gastos", filas: hojaGastos },
+      { nombre: "Clientes", filas: hojaClientes }
+    ]);
+  }
+
+  async function guardarCosto(input) {
+    if (!listo) { alert("Primero corre fase5_reportes.sql en Supabase."); return; }
+    const id = input.dataset.costo;
+    const v = input.value.trim();
+    if (v === "") {
+      if (costos[id] === undefined) return;
+      const { error } = await sb.from("costos").delete().eq("producto_id", id);
+      if (error) { alert("No se pudo borrar el costo: " + error.message); return; }
+      delete costos[id];
+    } else {
+      const costo = r2(v);
+      if (costo < 0) return;
+      const { error } = await sb.from("costos").upsert({ producto_id: id, costo, fecha_actualizacion: new Date().toISOString() });
+      if (error) { alert("No se pudo guardar el costo: " + error.message); return; }
+      costos[id] = costo;
+    }
+    input.classList.add("ring-2", "ring-emerald-400");
+    setTimeout(() => { render(); const nuevo = document.querySelector(`[data-costo="${CSS.escape(id)}"]`); if (nuevo) nuevo.closest("tr").classList.add("bg-emerald-50"); }, 250);
+  }
+
+  // ---------- módulo Gastos ----------
+  function renderGastos() {
+    const tabla = document.getElementById("gastosTabla");
+    if (!tabla) return;
+    const hoy = new Date();
+    const inicioMes = iso(new Date(hoy.getFullYear(), hoy.getMonth(), 1));
+    const delMes = gastos.filter(g => g.fecha >= inicioMes);
+    const totalMes = delMes.reduce((s, g) => s + (parseFloat(g.monto) || 0), 0);
+    const porCat = {};
+    delMes.forEach(g => { porCat[g.categoria] = (porCat[g.categoria] || 0) + (parseFloat(g.monto) || 0); });
+    document.getElementById("gastosResumen").innerHTML =
+      `<span class="font-bold text-stone-900 text-xs mr-2">Este mes: ${dinero(totalMes)}</span>` +
+      Object.entries(porCat).sort((a, b) => b[1] - a[1]).map(([c, v]) => `<span class="px-2.5 py-1 rounded-full bg-[#fdf3f8] border border-[#e9bfdf]"><b>${esc(c)}</b> ${dinero(v)}</span>`).join("");
+    if (!gastos.length) { tabla.innerHTML = `<tr><td colspan="6" class="py-8 text-center text-stone-400">${cargado ? "Todavía no hay gastos registrados." : "Cargando…"}</td></tr>`; return; }
+    tabla.innerHTML = gastos.slice(0, 300).map(g => `
+      <tr class="hover:bg-stone-50/80">
+        <td class="py-2.5 px-4 text-stone-500 whitespace-nowrap">${esc(deIso(g.fecha).toLocaleDateString("es-EC", { day: "numeric", month: "short", year: "numeric" }))}</td>
+        <td class="py-2.5 px-4"><span class="px-2 py-0.5 rounded-full bg-[#fdf3f8] border border-[#e9bfdf] text-[10px] font-bold">${esc(g.categoria)}</span></td>
+        <td class="py-2.5 px-4 text-stone-700">${esc(g.descripcion || "")}</td>
+        <td class="py-2.5 px-4 text-stone-500">${esc(g.metodo || "")}</td>
+        <td class="py-2.5 px-4 text-right font-bold text-red-600">${dinero(g.monto)}</td>
+        <td class="py-2.5 px-4 text-right"><button type="button" data-borrar-gasto="${esc(g.id)}" class="px-2 py-1 text-red-600 hover:bg-red-50 rounded-lg font-bold" title="Eliminar">✕</button></td>
+      </tr>`).join("");
+  }
+
+  async function guardarGasto(ev) {
+    ev.preventDefault();
+    if (!listo) { alert("Primero corre fase5_reportes.sql en Supabase."); return; }
+    const f = new FormData(ev.target);
+    const monto = r2(f.get("monto"));
+    if (monto <= 0) return;
+    const datos = {
+      fecha: f.get("fecha") || iso(new Date()), categoria: f.get("categoria") || "Otros",
+      descripcion: String(f.get("descripcion") || "").trim() || null, metodo: f.get("metodo") || null, monto
+    };
+    const { data, error } = await sb.from("gastos").insert([datos]).select().single();
+    if (error) { alert("No se pudo guardar el gasto: " + error.message); return; }
+    gastos.unshift(data);
+    gastos.sort((a, b) => (b.fecha > a.fecha ? 1 : b.fecha < a.fecha ? -1 : b.id - a.id));
+    ev.target.reset();
+    ev.target.querySelector("[name=fecha]").value = iso(new Date());
+    renderGastos(); render();
+  }
+
+  async function borrarGasto(id) {
+    const g = gastos.find(x => String(x.id) === String(id));
+    if (!g || !confirm(`¿Eliminar el gasto de ${dinero(g.monto)} (${g.categoria})?`)) return;
+    const { error } = await sb.from("gastos").delete().eq("id", g.id);
+    if (error) { alert("No se pudo eliminar: " + error.message); return; }
+    gastos = gastos.filter(x => x !== g);
+    renderGastos(); render();
+  }
+
+  function setup() {
+    const cont = document.getElementById("reportesContenido");
+    document.getElementById("sectionReportes").addEventListener("click", (e) => {
+      const t = e.target.closest("[data-rep-pestana]");
+      if (t) { pestana = t.dataset.repPestana; render(); return; }
+      const pr = e.target.closest("[data-rep-periodo]");
+      if (pr) { periodo = pr.dataset.repPeriodo; render(); return; }
+      if (e.target.closest("#repDescargarExcel")) exportarExcel();
+    });
+    document.getElementById("repDesde").addEventListener("change", (e) => { rango.desde = e.target.value; render(); });
+    document.getElementById("repHasta").addEventListener("change", (e) => { rango.hasta = e.target.value; render(); });
+    cont.addEventListener("keydown", (e) => {
+      if (e.target.matches("[data-costo]") && e.key === "Enter") { e.preventDefault(); guardarCosto(e.target); }
+    });
+    cont.addEventListener("change", (e) => { if (e.target.matches("[data-costo]")) guardarCosto(e.target); });
+    cont.addEventListener("input", (e) => {
+      if (e.target.id === "costosBuscar") {
+        filtroCostos.texto = e.target.value;
+        const pos = e.target.selectionStart;
+        render();
+        const nuevo = document.getElementById("costosBuscar");
+        nuevo.focus(); nuevo.setSelectionRange(pos, pos);
+      }
+    });
+
+    const form = document.getElementById("gastoForm");
+    form.querySelector("[name=categoria]").innerHTML = CATEGORIAS_GASTO.map(c => `<option>${c}</option>`).join("");
+    form.querySelector("[name=fecha]").value = iso(new Date());
+    form.addEventListener("submit", guardarGasto);
+    document.getElementById("gastosTabla").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-borrar-gasto]");
+      if (b) borrarGasto(b.dataset.borrarGasto);
+    });
+    cargar();
+  }
+
+  window.ReportesAdmin = { setup, cargar, render };
+})();

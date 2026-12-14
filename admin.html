@@ -72,8 +72,9 @@
         <button data-modulo="Cobros" id="tabCobrosBtn" class="menu-item"><i data-lucide="wallet" class="w-4 h-4"></i><span>Cobros</span></button>
         <button data-modulo="Products" id="tabProductsBtn" class="menu-item"><i data-lucide="package" class="w-4 h-4"></i><span>Productos</span></button>
         <button data-modulo="Catalogos" id="tabCatalogosBtn" class="menu-item"><i data-lucide="tags" class="w-4 h-4"></i><span>Marcas y Categorías</span></button>
-        <div class="hidden lg:block px-3 pt-4 pb-1 text-[10px] font-bold tracking-widest text-pink-200/60">PRÓXIMAMENTE</div>
-        <span class="menu-item menu-pronto"><i data-lucide="line-chart" class="w-4 h-4"></i><span>Ventas y reportes</span></span>
+        <div class="hidden lg:block px-3 pt-4 pb-1 text-[10px] font-bold tracking-widest text-pink-200/60">CONTABILIDAD</div>
+        <button data-modulo="Gastos" id="tabGastosBtn" class="menu-item"><i data-lucide="receipt" class="w-4 h-4"></i><span>Gastos</span></button>
+        <button data-modulo="Reportes" id="tabReportesBtn" class="menu-item"><i data-lucide="line-chart" class="w-4 h-4"></i><span>Ventas y reportes</span></button>
       </nav>
     </aside>
 
@@ -270,6 +271,73 @@
 
       <div class="bg-white rounded-2xl border border-[#e9bfdf] shadow-sm overflow-hidden">
         <div id="cobrosContenido" class="overflow-x-auto"></div>
+      </div>
+    </div>
+
+    <!-- ================= SECTION: GASTOS ================= -->
+    <div id="sectionGastos" class="space-y-4 hidden">
+      <div class="bg-white p-4 rounded-2xl border border-[#e9bfdf] shadow-sm">
+        <h2 class="text-base font-bold text-stone-900">Gastos del negocio</h2>
+        <p class="text-xs text-stone-500">Envíos, publicidad, empaques, arriendo… Se restan de tus ventas para calcular la ganancia neta en Reportes.</p>
+      </div>
+      <div class="reportesAviso hidden text-xs font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2"></div>
+      <form id="gastoForm" class="bg-white p-3 rounded-2xl border border-[#e9bfdf] shadow-sm grid grid-cols-2 lg:grid-cols-12 gap-2 text-xs items-end">
+        <label class="lg:col-span-2 space-y-1"><span class="font-semibold text-stone-700">Fecha</span>
+          <input name="fecha" type="date" required class="w-full border border-stone-200 rounded-lg p-2"></label>
+        <label class="lg:col-span-2 space-y-1"><span class="font-semibold text-stone-700">Categoría</span>
+          <select name="categoria" class="w-full border border-stone-200 rounded-lg p-2"></select></label>
+        <label class="col-span-2 lg:col-span-4 space-y-1"><span class="font-semibold text-stone-700">Descripción</span>
+          <input name="descripcion" placeholder="Ej.: envío Servientrega pedido #12, anuncio Instagram…" class="w-full border border-stone-200 rounded-lg p-2"></label>
+        <label class="lg:col-span-2 space-y-1"><span class="font-semibold text-stone-700">Pagado con</span>
+          <select name="metodo" class="w-full border border-stone-200 rounded-lg p-2">
+            <option>Efectivo</option><option>Transferencia Banco Pichincha</option><option>DeUna</option><option>Transferencia Banco Guayaquil</option><option>Tarjeta</option><option>Otro</option>
+          </select></label>
+        <label class="space-y-1"><span class="font-semibold text-stone-700">Monto *</span>
+          <input name="monto" type="number" step="0.01" min="0.01" required class="w-full border border-stone-200 rounded-lg p-2 text-right"></label>
+        <button type="submit" class="py-2 bg-pink-600 hover:bg-pink-700 text-white rounded-lg font-bold">Agregar</button>
+      </form>
+      <div id="gastosResumen" class="flex flex-wrap items-center gap-2 text-[11px] px-1"></div>
+      <div class="bg-white rounded-2xl border border-[#e9bfdf] shadow-sm overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs">
+            <thead class="bg-[#fdf3f8] text-stone-700 border-b border-[#e9bfdf] uppercase tracking-wider text-[10px]">
+              <tr><th class="py-3 px-4">Fecha</th><th class="py-3 px-4">Categoría</th><th class="py-3 px-4">Descripción</th><th class="py-3 px-4">Pagado con</th><th class="py-3 px-4 text-right">Monto</th><th class="py-3 px-4"></th></tr>
+            </thead>
+            <tbody id="gastosTabla" class="divide-y divide-stone-100"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================= SECTION: REPORTES ================= -->
+    <div id="sectionReportes" class="space-y-4 hidden">
+      <div class="bg-white p-4 rounded-2xl border border-[#e9bfdf] shadow-sm">
+        <h2 class="text-base font-bold text-stone-900">Ventas y reportes</h2>
+        <p class="text-xs text-stone-500">Ganancia real = ventas − costo de lo vendido − gastos. Carga tus costos en la pestaña Costos (solo tú los ves).</p>
+      </div>
+      <div class="reportesAviso hidden text-xs font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2"></div>
+      <div class="bg-white p-3 rounded-2xl border border-[#e9bfdf] shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-2 text-xs">
+        <div class="flex bg-[#fdf3f8] p-1 rounded-xl border border-[#e9bfdf] font-semibold gap-1 overflow-x-auto">
+          <button type="button" data-rep-pestana="resumen">Resumen</button>
+          <button type="button" data-rep-pestana="productos">Ganancia por producto</button>
+          <button type="button" data-rep-pestana="costos">Costos</button>
+          <button type="button" data-rep-pestana="exportar">Exportar a Excel</button>
+        </div>
+        <div id="repPeriodoBox" class="flex flex-wrap items-center gap-2">
+          <div class="flex bg-white p-1 rounded-xl border border-[#e9bfdf] font-bold gap-1">
+            <button type="button" data-rep-periodo="mes">Este mes</button>
+            <button type="button" data-rep-periodo="mesAnterior">Mes anterior</button>
+            <button type="button" data-rep-periodo="anio">Este año</button>
+            <button type="button" data-rep-periodo="rango">Rango</button>
+          </div>
+          <div id="repFechas" class="hidden items-center gap-1">
+            <input id="repDesde" type="date" class="border border-[#e9bfdf] rounded-lg p-1.5"><span>a</span>
+            <input id="repHasta" type="date" class="border border-[#e9bfdf] rounded-lg p-1.5">
+          </div>
+        </div>
+      </div>
+      <div class="bg-white rounded-2xl border border-[#e9bfdf] shadow-sm overflow-hidden">
+        <div id="reportesContenido" class="overflow-x-auto"></div>
       </div>
     </div>
 
@@ -868,6 +936,8 @@
   <script src="sistema-panel.js"></script>
   <script src="stock-admin.js"></script>
   <script src="cobros-admin.js"></script>
+  <script src="xlsx-mini.js"></script>
+  <script src="reportes-admin.js"></script>
   <script>
     const SUPABASE_CONFIG = {
       url: "https://hwwawmzorjlijnswwnpl.supabase.co",
@@ -1197,6 +1267,7 @@
         if (nombre === "Clientes" && window.ClientesAdmin) window.ClientesAdmin.cargar();
         if (nombre === "Stock" && window.StockAdmin) window.StockAdmin.cargar();
         if (nombre === "Cobros" && window.CobrosAdmin) window.CobrosAdmin.cargar();
+        if ((nombre === "Reportes" || nombre === "Gastos") && window.ReportesAdmin) window.ReportesAdmin.cargar();
         if (nombre === "Catalogos") { await fetchCatalogos(); renderCatalogos(); }
       };
       modulos.forEach(btn => btn.addEventListener("click", () => mostrarModulo(btn.dataset.modulo)));
@@ -1212,6 +1283,7 @@
       if (window.SistemaPanel) window.SistemaPanel.setup();
       if (window.StockAdmin) window.StockAdmin.setup();
       if (window.CobrosAdmin) window.CobrosAdmin.setup();
+      if (window.ReportesAdmin) window.ReportesAdmin.setup();
 
       // Filtros de estado de productos
       document.getElementById("filterStatusAll").addEventListener("click", () => {
