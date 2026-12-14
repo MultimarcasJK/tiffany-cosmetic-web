@@ -19,6 +19,9 @@
   const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   const diaDe = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v)) ? String(v) : iso(new Date(v)));
   const deIso = (s) => { const [y, m, d] = String(s).split("-").map(Number); return new Date(y, m - 1, d); };
+  const horaDe = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v)) || !v ? "" : new Date(v).toLocaleTimeString("es-EC", { hour: "2-digit", minute: "2-digit", hour12: false }));
+  // Para gastos y movimientos (solo tienen día) se usa la hora en que se anotaron, si fue ese mismo día
+  const horaReg = (x, fecha) => (x.fecha_registro && diaDe(x.fecha_registro) === diaDe(fecha) ? horaDe(x.fecha_registro) : "");
   const fechaCorta = (s) => deIso(s).toLocaleDateString("es-EC", { day: "numeric", month: "short", year: "numeric" });
 
   let cuentas = [], movs = [], pagos = [], gastos = [];
@@ -54,6 +57,8 @@
     cargado = true;
     llenarSelectGasto();
     render();
+    const em = document.getElementById("estadoModal");
+    if (em && !em.classList.contains("hidden")) renderEstado();
   }
 
   // Todo lo que entra o sale de una cuenta, con signo (+ entra, − sale)
@@ -63,22 +68,22 @@
     const out = [];
     pagos.forEach(p => {
       if (p.cuenta_id == null) return;
-      out.push({ dia: diaDe(p.fecha), cuenta: p.cuenta_id, monto: r2(p.monto), clase: "cobro",
-        concepto: `Cobro pedido #${corto(p.pedido_id)}`, detalle: [nombresPedido[p.pedido_id], p.metodo, p.referencia].filter(Boolean).join(" · "),
+      out.push({ dia: diaDe(p.fecha), hora: horaDe(p.fecha), cuenta: p.cuenta_id, monto: r2(p.monto), clase: "cobro", op: r2(p.monto) < 0 ? "Devolución" : "Cobro de pedido", ref: p.referencia || "",
+        concepto: `Cobro pedido #${corto(p.pedido_id)}`, detalle: [nombresPedido[p.pedido_id], p.metodo].filter(Boolean).join(" · "),
         pedido: p.pedido_id, orden: p.id });
     });
     gastos.forEach(g => {
       if (g.cuenta_id == null) return;
-      out.push({ dia: diaDe(g.fecha), cuenta: g.cuenta_id, monto: -r2(g.monto), clase: "gasto",
+      out.push({ dia: diaDe(g.fecha), hora: horaReg(g, g.fecha), cuenta: g.cuenta_id, monto: -r2(g.monto), clase: "gasto", op: "Gasto", ref: "",
         concepto: `Gasto · ${g.categoria || "Otros"}`, detalle: g.descripcion || "", orden: g.id });
     });
     movs.forEach(x => {
-      const dia = diaDe(x.fecha);
-      if (x.tipo === "ingreso") out.push({ dia, cuenta: x.cuenta_id, monto: r2(x.monto), clase: "ingreso", concepto: "Depósito / ingreso", detalle: x.descripcion || "", mov: x.id, orden: x.id });
-      else if (x.tipo === "retiro") out.push({ dia, cuenta: x.cuenta_id, monto: -r2(x.monto), clase: "retiro", concepto: "Retiro / salida", detalle: x.descripcion || "", mov: x.id, orden: x.id });
+      const dia = diaDe(x.fecha), hora = horaReg(x, x.fecha), ref = "";
+      if (x.tipo === "ingreso") out.push({ dia, hora, ref, op: "Depósito", cuenta: x.cuenta_id, monto: r2(x.monto), clase: "ingreso", concepto: "Depósito / ingreso", detalle: x.descripcion || "", mov: x.id, orden: x.id });
+      else if (x.tipo === "retiro") out.push({ dia, hora, ref, op: "Retiro", cuenta: x.cuenta_id, monto: -r2(x.monto), clase: "retiro", concepto: "Retiro / salida", detalle: x.descripcion || "", mov: x.id, orden: x.id });
       else if (x.tipo === "transferencia") {
-        out.push({ dia, cuenta: x.cuenta_id, monto: -r2(x.monto), clase: "transf", concepto: `Transferencia a ${nombreDe(x.cuenta_destino_id)}`, detalle: x.descripcion || "", mov: x.id, orden: x.id });
-        out.push({ dia, cuenta: x.cuenta_destino_id, monto: r2(x.monto), clase: "transf", concepto: `Transferencia desde ${nombreDe(x.cuenta_id)}`, detalle: x.descripcion || "", mov: x.id, orden: x.id });
+        out.push({ dia, hora, ref, op: "Transferencia enviada", cuenta: x.cuenta_id, monto: -r2(x.monto), clase: "transf", concepto: `Transferencia a ${nombreDe(x.cuenta_destino_id)}`, detalle: x.descripcion || "", mov: x.id, orden: x.id });
+        out.push({ dia, hora, ref, op: "Transferencia recibida", cuenta: x.cuenta_destino_id, monto: r2(x.monto), clase: "transf", concepto: `Transferencia desde ${nombreDe(x.cuenta_id)}`, detalle: x.descripcion || "", mov: x.id, orden: x.id });
       }
     });
     // Solo cuenta lo que pasó desde el día en que empezaste a llevar la cuenta
@@ -166,6 +171,7 @@
             <span class="text-emerald-700">+${dinero(delMesC.filter(e => e.monto > 0).reduce((a, e) => a + e.monto, 0))} mes</span>
             <span class="text-red-600">−${dinero(delMesC.filter(e => e.monto < 0).reduce((a, e) => a - e.monto, 0))} mes</span>
           </div>
+          <button type="button" data-estado-cuenta="${esc(c.id)}" class="mt-3 w-full py-1.5 rounded-lg bg-[#fdf3f8] hover:bg-pink-100 border border-[#e9bfdf] text-[#8e1f3d] font-bold text-[11px] flex items-center justify-center gap-1.5"><i data-lucide="file-text" class="w-3.5 h-3.5"></i>Estado de cuenta</button>
         </div>`;
     };
     const ordenadas = [...act, ...cuentas.filter(c => c.activa === false)];
@@ -364,10 +370,241 @@
     await cargar();
   }
 
+  // ---------- estado de cuenta ----------
+  const PERIODOS = [["historico", "Histórico completo"], ["hoy", "Hoy"], ["7d", "Últimos 7 días"], ["mes", "Este mes"], ["mesAnt", "Mes anterior"]];
+  const est = { cuenta: null, periodo: "historico", desde: "", hasta: "", dir: "todos", op: "", orden: "desc", texto: "" };
+
+  function rangoEstado() {
+    const h = new Date();
+    if (est.periodo === "hoy") return [iso(h), iso(h)];
+    if (est.periodo === "7d") return [iso(new Date(h.getFullYear(), h.getMonth(), h.getDate() - 6)), iso(h)];
+    if (est.periodo === "mes") return [iso(new Date(h.getFullYear(), h.getMonth(), 1)), iso(h)];
+    if (est.periodo === "mesAnt") return [iso(new Date(h.getFullYear(), h.getMonth() - 1, 1)), iso(new Date(h.getFullYear(), h.getMonth(), 0))];
+    if (est.periodo === "rango") return [est.desde || "", est.hasta || ""];
+    return ["", ""];
+  }
+
+  // Calcula todo el extracto de una cuenta para el período elegido
+  function datosEstado() {
+    const c = cuentaPorId(est.cuenta);
+    if (!c) return null;
+    let saldo = r2(c.saldo_inicial);
+    const todas = entradas().filter(e => String(e.cuenta) === String(c.id))
+      .sort((a, b) => (a.dia < b.dia ? -1 : a.dia > b.dia ? 1 : (a.hora || "") < (b.hora || "") ? -1 : (a.hora || "") > (b.hora || "") ? 1 : a.orden - b.orden));
+    todas.forEach(e => { saldo = r2(saldo + e.monto); e.saldo = saldo; });
+    const [d1, d2] = rangoEstado();
+    const antes = todas.filter(e => d1 && e.dia < d1);
+    const saldoIni = antes.length ? antes[antes.length - 1].saldo : r2(c.saldo_inicial);
+    const periodo = todas.filter(e => (!d1 || e.dia >= d1) && (!d2 || e.dia <= d2));
+    const entra = periodo.filter(e => e.monto > 0).reduce((a, e) => a + e.monto, 0);
+    const sale = periodo.filter(e => e.monto < 0).reduce((a, e) => a - e.monto, 0);
+    const saldoFin = r2(saldoIni + entra - sale);
+    const t = est.texto.trim().toLowerCase();
+    let filas = periodo.filter(e => (est.dir === "todos" || (est.dir === "entradas" ? e.monto > 0 : e.monto < 0))
+      && (!est.op || e.op === est.op)
+      && (!t || [e.op, e.concepto, e.detalle, e.ref].join(" ").toLowerCase().includes(t)));
+    if (est.orden === "desc") filas = filas.slice().reverse();
+    return { c, d1, d2, saldoIni, entra: r2(entra), sale: r2(sale), saldoFin, periodo, filas, ops: [...new Set(todas.map(e => e.op))] };
+  }
+
+  const textoRango = (d1, d2) => (!d1 && !d2 ? "Histórico completo" : `${d1 ? fechaCorta(d1) : "inicio"} – ${d2 ? fechaCorta(d2) : "hoy"}`);
+
+  function abrirEstado(id) {
+    if (!id || !cuentaPorId(id)) { alert("Primero crea una cuenta."); return; }
+    est.cuenta = id;
+    document.getElementById("estadoModal").classList.remove("hidden");
+    document.body.style.overflow = "hidden";
+    renderEstado();
+  }
+  function cerrarEstado() {
+    const m = document.getElementById("estadoModal");
+    if (!m || m.classList.contains("hidden")) return;
+    m.classList.add("hidden");
+    document.body.style.overflow = "";
+  }
+
+  function renderEstado() {
+    const d = datosEstado();
+    if (!d) return;
+    const c = d.c, t = TIPOS[c.tipo] || TIPOS.otro;
+    const num = String(c.numero || "").replace(/\s/g, "");
+    document.getElementById("estadoCab").innerHTML = `
+      <div class="flex items-start gap-3 min-w-0">
+        <div class="w-12 h-12 shrink-0 rounded-2xl bg-[#ca305a] text-white flex items-center justify-center shadow-md"><i data-lucide="${t.icono}" class="w-6 h-6"></i></div>
+        <div class="min-w-0">
+          <div class="flex flex-wrap items-center gap-2 text-[10px] font-bold">
+            <span class="px-2 py-0.5 rounded-md bg-[#ca305a] text-white tracking-wider">ESTADO DE CUENTA</span>
+            <span class="px-2 py-0.5 rounded-md bg-[#fdf3f8] border border-[#e9bfdf] text-[#8e1f3d]">USD</span>
+            <span class="text-stone-500">${esc(t.nombre)}</span>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 mt-1">
+            <h3 class="text-lg sm:text-xl font-extrabold text-stone-900 uppercase truncate">${esc(c.nombre)}</h3>
+            <select id="estadoCambiar" class="border border-[#e9bfdf] rounded-lg px-2 py-1 text-xs font-semibold bg-white">${cuentas.map(x => `<option value="${esc(x.id)}" ${String(x.id) === String(c.id) ? "selected" : ""}>Cambiar a: ${esc(x.nombre)}</option>`).join("")}</select>
+          </div>
+          <div class="text-[11px] text-stone-500 mt-0.5">${[c.banco ? "Banco / app: <b>" + esc(c.banco) + "</b>" : "", num ? "N° •••• " + esc(num.slice(-4)) : "", c.titular ? "Titular: <b>" + esc(c.titular) + "</b>" : "", "Desde " + fechaCorta(c.fecha_inicio)].filter(Boolean).join(" · ")}</div>
+        </div>
+      </div>`;
+    const k = (tt, v, sub, cl, extra = "") => `<div class="rounded-2xl border p-3 sm:p-4 ${extra || "bg-white border-[#e9bfdf]"}"><div class="kpi-titulo">${tt}</div><div class="text-lg sm:text-2xl font-extrabold mt-1 tabular-nums ${cl}">${v}</div><div class="text-[10px] text-stone-500 mt-0.5">${sub}</div></div>`;
+    document.getElementById("estadoKpis").innerHTML =
+      k("Saldo inicial", dinero(d.saldoIni), d.d1 ? "al " + fechaCorta(d.d1) : "al abrir la cuenta", "text-stone-900") +
+      k("Total entradas (+)", "+" + dinero(d.entra), "cobros, depósitos y traspasos", "text-emerald-700", "bg-emerald-50/60 border-emerald-200") +
+      k("Total salidas (−)", "−" + dinero(d.sale), "gastos, retiros y traspasos", "text-red-600", "bg-red-50/60 border-red-200") +
+      k("Saldo disponible", dinero(d.saldoFin), `${d.periodo.length} movimiento${d.periodo.length === 1 ? "" : "s"}`, d.saldoFin < 0 ? "text-red-600" : "text-[#ca305a]", "bg-[#fdf3f8] border-[#ca305a]/40");
+    document.querySelectorAll("[data-est-periodo]").forEach(b => {
+      b.className = "px-3 py-1.5 rounded-lg font-bold " + (b.dataset.estPeriodo === est.periodo ? "bg-[#ca305a] text-white" : "text-stone-600 hover:bg-stone-100");
+    });
+    document.querySelectorAll("[data-est-dir]").forEach(b => {
+      const on = b.dataset.estDir === est.dir;
+      const col = b.dataset.estDir === "entradas" ? "text-emerald-700" : b.dataset.estDir === "salidas" ? "text-red-600" : "text-stone-700";
+      b.className = `px-3 py-1.5 rounded-lg font-bold ${col} ${on ? "bg-white shadow" : ""}`;
+    });
+    const sel = document.getElementById("estadoOp");
+    sel.innerHTML = `<option value="">Todas las operaciones</option>` + d.ops.map(o => `<option ${o === est.op ? "selected" : ""}>${esc(o)}</option>`).join("");
+    document.getElementById("estadoOrden").innerHTML = `<i data-lucide="arrow-up-down" class="w-3.5 h-3.5"></i>${est.orden === "desc" ? "Recientes primero" : "Antiguos primero"}`;
+    document.getElementById("estadoDesde").value = d.d1 || "";
+    document.getElementById("estadoHasta").value = d.d2 || "";
+
+    const colores = { cobro: "bg-emerald-50 text-emerald-800 border-emerald-200", gasto: "bg-red-50 text-red-700 border-red-200", ingreso: "bg-sky-50 text-sky-800 border-sky-200", retiro: "bg-amber-50 text-amber-800 border-amber-200", transf: "bg-violet-50 text-violet-800 border-violet-200" };
+    document.getElementById("estadoFilas").innerHTML = d.filas.length ? d.filas.map(e => `
+      <tr class="hover:bg-[#fdf3f8]/60">
+        <td class="py-2.5 px-3 whitespace-nowrap"><div class="font-bold text-stone-800">${fechaCorta(e.dia)}</div><div class="text-[10px] text-stone-400">${esc(e.hora || "")}</div></td>
+        <td class="py-2.5 px-3"><span class="px-2 py-0.5 rounded-md border text-[10px] font-bold whitespace-nowrap ${colores[e.clase] || ""}">${esc(e.op)}</span></td>
+        <td class="py-2.5 px-3 max-w-[260px]"><div class="font-semibold text-stone-800 truncate">${esc(e.concepto)}</div><div class="text-[10px] text-stone-500 truncate">${esc(e.detalle)}</div></td>
+        <td class="py-2.5 px-3 text-stone-500">${esc(e.ref || "S/R")}</td>
+        <td class="py-2.5 px-3 text-right font-bold text-emerald-700 tabular-nums">${e.monto > 0 ? "+" + dinero(e.monto) : "–"}</td>
+        <td class="py-2.5 px-3 text-right font-bold text-red-600 tabular-nums">${e.monto < 0 ? "−" + dinero(-e.monto) : "–"}</td>
+        <td class="py-2.5 px-3 text-right font-extrabold tabular-nums ${e.saldo < 0 ? "text-red-600" : "text-stone-900"}">${dinero(e.saldo)}</td>
+      </tr>`).join("") : `<tr><td colspan="7" class="py-10 text-center text-stone-400">No hay movimientos con estos filtros.</td></tr>`;
+    if (window.lucide) window.lucide.createIcons();
+  }
+
+  function filasExport(d) {
+    return d.filas.map(e => [e.dia, e.hora || "", e.op, e.concepto, e.detalle || "", e.ref || "", e.monto > 0 ? e.monto : "", e.monto < 0 ? -e.monto : "", e.saldo]);
+  }
+
+  function exportarEstado() {
+    const d = datosEstado();
+    if (!d || !window.XlsxMini) return;
+    const resumen = [["Estado de cuenta", d.c.nombre], ["Banco / app", d.c.banco || ""], ["Período", textoRango(d.d1, d.d2)],
+      ["Saldo inicial", d.saldoIni], ["Total entradas", d.entra], ["Total salidas", d.sale], ["Saldo disponible", d.saldoFin], ["Movimientos", d.periodo.length]];
+    const mov = [["Fecha", "Hora", "Operación", "Descripción", "Detalle", "Referencia", "Entrada", "Salida", "Saldo"], ...filasExport(d)];
+    const limpio = String(d.c.nombre).normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^A-Za-z0-9]+/g, "-");
+    window.XlsxMini.descargar(`Estado-de-cuenta-${limpio}-${d.d1 || "inicio"}-a-${d.d2 || iso(new Date())}.xlsx`, [
+      { nombre: "Movimientos", filas: mov }, { nombre: "Resumen", filas: resumen }
+    ]);
+  }
+
+  function imprimirEstado() {
+    const d = datosEstado();
+    if (!d) return;
+    const w = window.open("", "_blank");
+    if (!w) { alert("Permite las ventanas emergentes para imprimir."); return; }
+    const filas = d.filas.map(e => `<tr><td>${fechaCorta(e.dia)} ${esc(e.hora || "")}</td><td>${esc(e.op)}</td><td><b>${esc(e.concepto)}</b><br><small>${esc(e.detalle)}</small></td><td>${esc(e.ref || "S/R")}</td>
+      <td class="n v">${e.monto > 0 ? "+" + dinero(e.monto) : ""}</td><td class="n r">${e.monto < 0 ? "−" + dinero(-e.monto) : ""}</td><td class="n"><b>${dinero(e.saldo)}</b></td></tr>`).join("");
+    w.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Estado de cuenta · ${esc(d.c.nombre)}</title><style>
+      *{box-sizing:border-box} body{font-family:Arial,Helvetica,sans-serif;color:#1c1917;margin:24px;font-size:11px}
+      .cab{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid #ca305a;padding-bottom:10px;margin-bottom:14px}
+      .marca{color:#430b1b;font-size:18px;font-weight:800;letter-spacing:.04em} .sub{color:#8e1f3d;font-weight:700;font-size:10px;letter-spacing:.1em}
+      h1{font-size:16px;margin:4px 0 0} .gris{color:#78716c}
+      .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:10px 0 16px} .k{border:1px solid #e9bfdf;border-radius:8px;padding:8px}
+      .k span{display:block;font-size:9px;font-weight:700;color:#8e1f3d;text-transform:uppercase;letter-spacing:.06em} .k b{font-size:15px}
+      table{width:100%;border-collapse:collapse} th{background:#fdf3f8;color:#430b1b;text-align:left;font-size:9px;text-transform:uppercase;letter-spacing:.05em;padding:6px;border-bottom:2px solid #e9bfdf}
+      td{padding:6px;border-bottom:1px solid #f1e4ec;vertical-align:top} small{color:#78716c} .n{text-align:right;white-space:nowrap} .v{color:#047857} .r{color:#dc2626}
+      .pie{margin-top:14px;color:#a8a29e;font-size:9px;text-align:center} @page{margin:12mm}
+    </style></head><body>
+      <div class="cab"><div><div class="marca">TIFFANY COSMETIC</div><div class="sub">ESTADO DE CUENTA</div><h1>${esc(d.c.nombre)}</h1>
+        <div class="gris">${[d.c.banco, d.c.numero ? "N° •••• " + String(d.c.numero).replace(/\s/g, "").slice(-4) : "", d.c.titular ? "Titular: " + d.c.titular : ""].filter(Boolean).map(esc).join(" · ")}</div></div>
+        <div class="gris" style="text-align:right">Período: <b>${textoRango(d.d1, d.d2)}</b><br>Emitido: ${new Date().toLocaleString("es-EC")}</div></div>
+      <div class="kpis"><div class="k"><span>Saldo inicial</span><b>${dinero(d.saldoIni)}</b></div><div class="k"><span>Entradas (+)</span><b class="v">+${dinero(d.entra)}</b></div>
+        <div class="k"><span>Salidas (−)</span><b class="r">−${dinero(d.sale)}</b></div><div class="k"><span>Saldo disponible</span><b>${dinero(d.saldoFin)}</b></div></div>
+      <table><thead><tr><th>Fecha</th><th>Operación</th><th>Descripción</th><th>Referencia</th><th class="n">Entradas</th><th class="n">Salidas</th><th class="n">Saldo</th></tr></thead>
+      <tbody>${filas || `<tr><td colspan="7" style="text-align:center;padding:20px" class="gris">Sin movimientos</td></tr>`}</tbody></table>
+      <div class="pie">Documento interno de Tiffany Cosmetic · ${d.periodo.length} movimientos</div>
+      <script>window.onload=function(){setTimeout(function(){window.print()},300)}<\/script></body></html>`);
+    w.document.close();
+  }
+
+  function setupEstado() {
+    const div = document.createElement("div");
+    div.id = "estadoModal";
+    div.className = "fixed inset-0 z-[56] hidden bg-stone-900/60 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4";
+    div.innerHTML = `
+      <div class="bg-[#fffafd] rounded-2xl max-w-6xl w-full shadow-2xl border border-[#e9bfdf] text-xs max-h-[95vh] flex flex-col overflow-hidden">
+        <div class="p-4 border-b border-[#e9bfdf] bg-white flex flex-col lg:flex-row lg:items-start justify-between gap-3">
+          <div id="estadoCab" class="min-w-0"></div>
+          <div class="flex items-center gap-2 shrink-0">
+            <button type="button" id="estadoExcel" class="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold flex items-center gap-1.5"><i data-lucide="download" class="w-4 h-4"></i>Exportar Excel</button>
+            <button type="button" id="estadoImprimir" class="px-3 py-2 bg-white hover:bg-stone-50 border border-stone-300 rounded-xl font-bold flex items-center gap-1.5"><i data-lucide="printer" class="w-4 h-4"></i>Imprimir / PDF</button>
+            <button type="button" id="estadoCerrarX" class="p-2 rounded-xl border border-stone-200 hover:bg-stone-100" title="Cerrar"><i data-lucide="x" class="w-4 h-4"></i></button>
+          </div>
+        </div>
+        <div class="overflow-y-auto p-3 sm:p-4 space-y-3">
+          <div id="estadoKpis" class="grid grid-cols-2 lg:grid-cols-4 gap-3"></div>
+          <div class="bg-white border border-[#e9bfdf] rounded-2xl p-3 space-y-3">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="font-bold text-stone-700 mr-1 flex items-center gap-1"><i data-lucide="calendar" class="w-3.5 h-3.5"></i>Período:</span>
+              ${PERIODOS.map(([v, tt]) => `<button type="button" data-est-periodo="${v}">${tt}</button>`).join("")}
+              <div class="flex items-center gap-1.5 lg:ml-auto">
+                <span class="text-stone-500 font-semibold">Desde</span><input type="date" id="estadoDesde" class="border border-stone-200 rounded-lg p-1.5">
+                <span class="text-stone-500 font-semibold">Hasta</span><input type="date" id="estadoHasta" class="border border-stone-200 rounded-lg p-1.5">
+              </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 border-t border-stone-100 pt-3">
+              <div class="flex bg-stone-100 rounded-xl p-1 gap-1">
+                <button type="button" data-est-dir="todos">Todos</button><button type="button" data-est-dir="entradas">Entradas (+)</button><button type="button" data-est-dir="salidas">Salidas (−)</button>
+              </div>
+              <select id="estadoOp" class="border border-stone-200 rounded-lg p-1.5 font-semibold"></select>
+              <button type="button" id="estadoOrden" class="px-2.5 py-1.5 rounded-lg hover:bg-stone-100 font-bold flex items-center gap-1.5"></button>
+              <input id="estadoBuscar" placeholder="Buscar por cliente, pedido, referencia, detalle…" class="flex-1 min-w-[180px] border border-stone-200 rounded-lg p-1.5">
+            </div>
+          </div>
+          <div class="bg-white border border-[#e9bfdf] rounded-2xl overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs">
+                <thead class="bg-[#fdf3f8] text-[#430b1b] border-b border-[#e9bfdf] uppercase tracking-wider text-[10px]">
+                  <tr><th class="py-3 px-3">Fecha / hora</th><th class="py-3 px-3">Operación</th><th class="py-3 px-3">Descripción / detalle</th><th class="py-3 px-3">Referencia</th>
+                      <th class="py-3 px-3 text-right">Entradas (+)</th><th class="py-3 px-3 text-right">Salidas (−)</th><th class="py-3 px-3 text-right">Saldo resultante</th></tr>
+                </thead>
+                <tbody id="estadoFilas" class="divide-y divide-stone-100"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+        <div class="px-4 py-3 border-t border-[#e9bfdf] bg-white flex items-center justify-between gap-2">
+          <span class="text-[11px] text-stone-500">Extracto interno para revisar y cuadrar con tu banco.</span>
+          <button type="button" id="estadoCerrar" class="px-4 py-2 bg-[#ca305a] hover:bg-[#b0264d] text-white rounded-xl font-bold">Cerrar estado de cuenta</button>
+        </div>
+      </div>`;
+    document.body.appendChild(div);
+    div.addEventListener("click", (e) => {
+      if (e.target === div || e.target.closest("#estadoCerrar") || e.target.closest("#estadoCerrarX")) { cerrarEstado(); return; }
+      const p = e.target.closest("[data-est-periodo]");
+      if (p) { est.periodo = p.dataset.estPeriodo; renderEstado(); return; }
+      const dr = e.target.closest("[data-est-dir]");
+      if (dr) { est.dir = dr.dataset.estDir; renderEstado(); return; }
+      if (e.target.closest("#estadoOrden")) { est.orden = est.orden === "desc" ? "asc" : "desc"; renderEstado(); return; }
+      if (e.target.closest("#estadoExcel")) { exportarEstado(); return; }
+      if (e.target.closest("#estadoImprimir")) imprimirEstado();
+    });
+    div.addEventListener("change", (e) => {
+      if (e.target.id === "estadoCambiar") { est.cuenta = e.target.value; renderEstado(); }
+      else if (e.target.id === "estadoOp") { est.op = e.target.value; renderEstado(); }
+      else if (e.target.id === "estadoDesde" || e.target.id === "estadoHasta") {
+        est.periodo = "rango";
+        est.desde = document.getElementById("estadoDesde").value;
+        est.hasta = document.getElementById("estadoHasta").value;
+        renderEstado();
+      }
+    });
+    div.querySelector("#estadoBuscar").addEventListener("input", (e) => { est.texto = e.target.value; renderEstado(); });
+  }
+
   function setup() {
     const sec = document.getElementById("sectionCuentas");
     if (!sec) return;
     sec.addEventListener("click", (e) => {
+      const ec = e.target.closest("[data-estado-cuenta]");
+      if (ec) { abrirEstado(ec.dataset.estadoCuenta || (seleccion !== "todas" ? seleccion : (activas()[0] || {}).id)); return; }
       if (e.target.closest("[data-cuenta-editar]")) { abrirCuenta(e.target.closest("[data-cuenta-editar]").dataset.cuentaEditar); return; }
       if (e.target.closest("[data-cuenta-nueva]")) { abrirCuenta(null); return; }
       const t = e.target.closest("[data-cuenta-sel]");
@@ -382,6 +619,7 @@
       if (vp && window.PedidosAdmin) window.PedidosAdmin.abrirDetalle(vp.dataset.cuentaVerPedido);
     });
     document.getElementById("cuentasRefrescarBtn").addEventListener("click", cargar);
+    setupEstado();
     document.getElementById("cuentasDesde").addEventListener("change", (e) => { filtro.desde = e.target.value; render(); });
     document.getElementById("cuentasHasta").addEventListener("change", (e) => { filtro.hasta = e.target.value; render(); });
     const modal = document.getElementById("cuentaModal");
@@ -390,7 +628,7 @@
       const d = e.target.closest("[data-cuenta-borrar]");
       if (d) borrarCuenta(d.dataset.cuentaBorrar);
     });
-    document.addEventListener("keydown", (e) => { if (e.key === "Escape") cerrarModal(); });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape") { cerrarModal(); cerrarEstado(); } });
     const hoy = new Date();
     filtro.desde = iso(new Date(hoy.getFullYear(), hoy.getMonth(), 1));
     document.getElementById("cuentasDesde").value = filtro.desde;
