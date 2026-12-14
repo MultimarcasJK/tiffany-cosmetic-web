@@ -334,9 +334,28 @@
       return item;
     }).filter(i => i.titulo && i.cantidad > 0);
   }
+  // Vuelto: lo que se le devuelve al cliente si paga con un billete mayor
+  function calcularCambio(total) {
+    const box = document.getElementById("noCambioBox");
+    const paga = parseFloat(document.getElementById("noPaga").value);
+    if (!box) return null;
+    if (!paga) { box.classList.add("hidden"); return null; }
+    const dif = Math.round((paga - total) * 100) / 100;
+    box.classList.remove("hidden");
+    if (dif >= 0) {
+      box.className = "px-3 py-2 rounded-xl border text-sm font-bold bg-emerald-50 border-emerald-300 text-emerald-800";
+      box.textContent = "Cambio: " + dinero(dif);
+    } else {
+      box.className = "px-3 py-2 rounded-xl border text-sm font-bold bg-red-50 border-red-300 text-red-700";
+      box.textContent = "Falta: " + dinero(-dif);
+    }
+    return { paga, cambio: dif };
+  }
+
   function calcularTotal() {
     const total = leerLineas().reduce((s, i) => s + i.subtotal, 0);
     document.getElementById("noTotal").textContent = dinero(total);
+    calcularCambio(total);
     return total;
   }
 
@@ -381,6 +400,11 @@
       origen: document.getElementById("noOrigin").value,
       notas_internas: document.getElementById("noNotes").value.trim() || null
     };
+    const vuelto = calcularCambio(total);
+    if (vuelto && vuelto.cambio >= 0) {
+      const linea = `Pagó con ${dinero(vuelto.paga)} · cambio ${dinero(vuelto.cambio)}`;
+      payload.notas_internas = payload.notas_internas ? payload.notas_internas + "\n" + linea : linea;
+    }
     if (prefillClienteId != null) payload.cliente_id = prefillClienteId;
     const btn = document.getElementById("noSubmit");
     btn.disabled = true; btn.textContent = "Guardando…";
@@ -433,6 +457,7 @@
       poner("noName", c.nombre); poner("noCity", c.ciudad); poner("noAddress", c.direccion);
     });
     document.getElementById("noAddLine").addEventListener("click", agregarLinea);
+    document.getElementById("noPaga").addEventListener("input", () => calcularTotal());
     document.getElementById("newOrderForm").addEventListener("submit", guardarNuevoPedido);
 
     document.querySelectorAll("[data-close-modal]").forEach(b => b.addEventListener("click", () => cerrarModal(b.dataset.closeModal)));
