@@ -194,7 +194,7 @@
       </div>`}
 
       <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-stone-100">
-        <div>${!nuevo && !soloLectura ? `<button type="button" id="clienteBorrar" class="px-3 py-1.5 text-red-600 hover:bg-red-50 rounded-lg font-bold">Eliminar cliente</button>` : ""}</div>
+        <div>${!nuevo && !soloLectura ? `<button type="button" id="clienteBorrar" class="solo-admin px-3 py-1.5 text-red-600 hover:bg-red-50 rounded-lg font-bold">Eliminar cliente</button>` : ""}</div>
         <div class="flex flex-wrap gap-2">
           ${wa ? `<a href="${wa}" target="_blank" rel="noopener" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold flex items-center gap-1"><i data-lucide="message-circle" class="w-3.5 h-3.5"></i>WhatsApp</a>` : ""}
           ${!nuevo && window.PedidosAdmin ? `<button type="button" id="clienteNuevoPedido" class="px-3 py-1.5 bg-stone-100 hover:bg-stone-200 rounded-lg font-bold text-stone-700">+ Pedido</button>` : ""}

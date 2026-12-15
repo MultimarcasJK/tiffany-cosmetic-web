@@ -111,7 +111,8 @@
       const wa = linkWhatsApp(tel);
       const resumenItems = itemsDe(o).map(i => `${i.cantidad}x ${i.titulo}${i.variante ? " (" + i.variante + ")" : ""}`).join(", ");
       const origen = o.origen && o.origen !== "web" ? `<span class="ml-1 text-[9px] px-1.5 py-0.5 rounded bg-stone-100 text-stone-600">${esc(ORIGENES[o.origen] || o.origen)}</span>` : "";
-      const opciones = ESTADOS.map(e => `<option value="${e.id}" ${e.id === (o.estado_pedido || "pendiente") ? "selected" : ""}>${e.nombre}</option>`).join("");
+      const opciones = opcionesEstado(o);
+      const bloqueado = !puedeP("estado") || (!admin() && o.estado_pedido === "cancelado");
       return `
         <tr class="hover:bg-stone-50/80 transition-colors ${o.estado_pedido === "cancelado" ? "opacity-50" : ""}">
           <td class="py-2.5 px-4 font-mono text-stone-500">#${esc(corto(o.id))}</td>
@@ -124,7 +125,7 @@
           <td class="py-2.5 px-4 max-w-xs truncate text-stone-700" title="${esc(resumenItems)}">${esc(resumenItems) || "-"}</td>
           <td class="py-2.5 px-4 text-right font-bold text-stone-900">${dinero(o.total_pagar)}</td>
           <td class="py-2.5 px-4">
-            <select data-cambiar-estado="${esc(o.id)}" class="border rounded-lg px-1.5 py-1 text-[11px] font-bold ${estadoDe(o).clase}">${opciones}</select>
+            <select data-cambiar-estado="${esc(o.id)}" ${bloqueado ? "disabled" : ""} class="border rounded-lg px-1.5 py-1 text-[11px] font-bold ${estadoDe(o).clase}">${opciones}</select>
           </td>
           <td class="py-2.5 px-4 text-right">
             <button type="button" data-ver-pedido="${esc(o.id)}" class="px-2 py-1 bg-stone-100 hover:bg-stone-200 rounded-lg font-bold text-stone-700">Ver</button>
@@ -133,6 +134,24 @@
     }).join("");
 
     if (window.lucide) window.lucide.createIcons();
+  }
+
+  // Permisos (fase 10): el admin puede todo; la empleada no cancela, lo solicita
+  const admin = () => !window.esAdministrador || window.esAdministrador();
+  const puedeP = (a) => !window.puedeHacer || window.puedeHacer("pedidos", a);
+  function opcionesEstado(o) {
+    const actual = o.estado_pedido || "pendiente";
+    return ESTADOS.filter(e => admin() || e.id !== "cancelado" || actual === "cancelado")
+      .map(e => `<option value="${e.id}" ${e.id === actual ? "selected" : ""}>${e.nombre}</option>`).join("")
+      + (!admin() && actual !== "cancelado" ? `<option value="__solicitar">Solicitar cancelación…</option>` : "");
+  }
+  async function solicitarCancelacion(o) {
+    const motivo = prompt(`¿Por qué se cancela el pedido #${corto(o.id)} de ${o.nombre_cliente || "cliente"}?\n\nLe llega al administrador para aprobar.`, "");
+    if (motivo === null) return;
+    if (!motivo.trim()) { alert("Escribe el motivo."); return; }
+    if (window.UsuariosAdmin && await window.UsuariosAdmin.solicitar("cancelar_pedido", { pedido_id: o.id, motivo: motivo.trim() })) {
+      alert("Listo. El administrador recibió tu solicitud para cancelar este pedido.");
+    }
   }
 
   // Cuando cambian los pedidos, también se actualizan el Panel y Clientes
@@ -171,6 +190,10 @@
     const o = orders.find(x => String(x.id) === String(id));
     if (!o || !sb) return;
     const anterior = o.estado_pedido || "pendiente";
+    if (nuevo === "__solicitar" || (nuevo === "cancelado" && !admin())) {
+      if (selectEl) selectEl.value = anterior;
+      return solicitarCancelacion(o);
+    }
     if (nuevo === "cancelado" && !confirm(`¿Cancelar el pedido #${corto(id)} de ${o.nombre_cliente || "cliente"}?`)) {
       if (selectEl) selectEl.value = anterior;
       return;
@@ -210,8 +233,9 @@
         <td class="py-1.5 pl-2 text-right font-bold">${dinero(i.subtotal ?? (i.precio_unitario * i.cantidad))}</td>
       </tr>`).join("");
 
-    const botonesEstado = ESTADOS.map(e => `
-      <button type="button" data-estado-detalle="${e.id}" class="px-2.5 py-1 rounded-full border font-bold ${e.clase} ${e.id === (o.estado_pedido || "pendiente") ? "ring-2 ring-pink-500" : "opacity-70 hover:opacity-100"}">${e.nombre}</button>`).join("");
+    const botonesEstado = !puedeP("estado") ? `<span class="text-stone-500">Solo puedes ver este pedido.</span>` : ESTADOS.filter(e => admin() || e.id !== "cancelado").map(e => `
+      <button type="button" data-estado-detalle="${e.id}" class="px-2.5 py-1 rounded-full border font-bold ${e.clase} ${e.id === (o.estado_pedido || "pendiente") ? "ring-2 ring-pink-500" : "opacity-70 hover:opacity-100"}">${e.nombre}</button>`).join("") + (!admin() && o.estado_pedido !== "cancelado" ? `
+      <button type="button" data-solicitar-cancelar class="px-2.5 py-1 rounded-full border border-red-200 text-red-700 font-bold hover:bg-red-50">Solicitar cancelación</button>` : "");
 
     document.getElementById("odBody").innerHTML = `
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -250,7 +274,7 @@
       </label>
 
       <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-stone-100">
-        <button type="button" id="odBorrar" class="px-3 py-1.5 text-red-600 hover:bg-red-50 rounded-lg font-bold">Eliminar pedido</button>
+        <button type="button" id="odBorrar" class="solo-admin px-3 py-1.5 text-red-600 hover:bg-red-50 rounded-lg font-bold">Eliminar pedido</button>
         <div class="flex gap-2">
           ${wa ? `<a href="${wa}" target="_blank" rel="noopener" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold flex items-center gap-1"><i data-lucide="message-circle" class="w-3.5 h-3.5"></i>WhatsApp</a>` : ""}
           <button type="button" id="odGuardarNotas" class="px-3 py-1.5 bg-pink-600 hover:bg-pink-700 text-white rounded-lg font-bold">Guardar notas</button>
@@ -259,6 +283,8 @@
 
     const body = document.getElementById("odBody");
     body.querySelectorAll("[data-estado-detalle]").forEach(b => b.addEventListener("click", () => cambiarEstado(o.id, b.dataset.estadoDetalle)));
+    const sc = body.querySelector("[data-solicitar-cancelar]");
+    if (sc) sc.addEventListener("click", () => solicitarCancelacion(o));
     document.getElementById("odGuardarNotas").addEventListener("click", async (ev) => {
       const notas = document.getElementById("odNotas").value.trim();
       ev.target.disabled = true;
@@ -415,6 +441,16 @@
     btn.disabled = true; btn.textContent = "Guardando…";
     const { data, error } = await sb.from("pedidos").insert([payload]).select().single();
     btn.disabled = false; btn.textContent = "Guardar pedido";
+    if (error && /DESCUENTO_EXCEDIDO/.test(error.message)) {
+      const detalle = error.message.replace(/^.*DESCUENTO_EXCEDIDO:\s*/, "");
+      const motivo = prompt(`${detalle}\n\nEse descuento lo tiene que aprobar el administrador. Escribe el motivo y se lo enviamos (el pedido se guarda cuando lo apruebe):`, "");
+      if (motivo === null) return;
+      if (window.UsuariosAdmin && await window.UsuariosAdmin.solicitar("descuento", { motivo: motivo.trim() || null, detalle: { pedido: payload } })) {
+        cerrarModal("newOrderModal");
+        alert("Listo. El administrador recibió la venta para aprobar el descuento.");
+      }
+      return;
+    }
     if (error) { alert("No se pudo guardar el pedido: " + error.message + "\n\nSi es la primera vez, corre fase1_pedidos.sql en Supabase."); return; }
     orders.unshift(data);
     await registrarSaldoComoPagado(data);   // venta en el local ya pagada
@@ -475,7 +511,7 @@
     });
   }
 
-  window.PedidosAdmin = { setup, render, ESTADOS, abrirDetalle, nuevoPedido: abrirNuevoPedido };
+  window.PedidosAdmin = { setup, render, ESTADOS, abrirDetalle, nuevoPedido: abrirNuevoPedido, registrarSaldoComoPagado };
   // admin.html llama a renderOrdersTable() cada vez que llegan los pedidos de Supabase
   window.renderOrdersTable = renderTodo;
 })();

@@ -157,7 +157,7 @@
               <td class="py-2.5 px-4 text-right font-bold ${p.monto < 0 ? "text-red-600" : "text-emerald-700"}">${dinero(p.monto)}</td>
               <td class="py-2.5 px-4 text-right whitespace-nowrap">
                 ${p.comprobante ? `<button type="button" data-ver-comprobante="${esc(p.comprobante)}" class="px-2 py-1 bg-stone-100 hover:bg-stone-200 rounded-lg font-bold">Comprobante</button>` : ""}
-                <button type="button" data-borrar-pago="${esc(p.id)}" class="px-2 py-1 text-red-600 hover:bg-red-50 rounded-lg font-bold" title="Eliminar pago">✕</button>
+                <button type="button" data-borrar-pago="${esc(p.id)}" class="solo-admin px-2 py-1 text-red-600 hover:bg-red-50 rounded-lg font-bold" title="Eliminar pago">✕</button>
               </td>
             </tr>`).join("")}
         </tbody>

@@ -18,6 +18,7 @@
     .menu-item:hover { background:rgba(255,255,255,.08); color:#fff; }
     .menu-item.activo { background:#ca305a; color:#fff; box-shadow:0 4px 14px rgba(202,48,90,.45); }
     .menu-pronto { opacity:.45; cursor:default; }
+    .modo-empleada .solo-admin, .menu-item.hidden { display:none !important; }
     .menu-pronto:hover { background:transparent; color:#fbd5e5; }
     .kpi { background:#fff; border:1px solid #e9bfdf; border-radius:1rem; padding:1rem; }
     .kpi-titulo { font-size:10px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:#8e1f3d; }
@@ -53,9 +54,9 @@
           </div>
         </div>
         <div class="flex items-center gap-2 bg-white/10 border border-white/15 rounded-xl pl-2 pr-1 py-1">
-          <div class="w-8 h-8 rounded-lg bg-[#ca305a] flex items-center justify-center text-xs font-black">TC</div>
+          <div id="sistemaIniciales" class="w-8 h-8 rounded-lg bg-[#ca305a] flex items-center justify-center text-xs font-black">TC</div>
           <div class="hidden sm:block leading-tight">
-            <div class="text-xs font-bold">Administración</div>
+            <div id="sistemaRol" class="text-xs font-bold">Administración</div>
             <div id="sistemaUsuario" class="text-[10px] text-pink-200/80 max-w-[160px] truncate"></div>
           </div>
           <button id="logoutBtn" title="Salir" class="p-2 rounded-lg hover:bg-white/15 text-pink-100">
@@ -70,7 +71,7 @@
     <!-- ================= MENÚ LATERAL ================= -->
     <aside class="bg-[#5c1028] lg:w-60 lg:shrink-0 lg:min-h-[calc(100vh-64px)] lg:sticky lg:top-16 lg:self-start">
       <nav class="flex lg:flex-col gap-1 p-2 lg:p-3 overflow-x-auto text-sm">
-        <div class="hidden lg:block px-3 pt-2 pb-1 text-[10px] font-bold tracking-widest text-pink-200/60">MENÚ PRINCIPAL</div>
+        <div data-menu-titulo class="hidden lg:block px-3 pt-2 pb-1 text-[10px] font-bold tracking-widest text-pink-200/60">MENÚ PRINCIPAL</div>
         <button data-modulo="Panel" id="tabPanelBtn" class="menu-item"><i data-lucide="layout-dashboard" class="w-4 h-4"></i><span>Panel</span></button>
         <button data-modulo="Orders" id="tabOrdersBtn" class="menu-item"><i data-lucide="shopping-bag" class="w-4 h-4"></i><span>Pedidos</span>
           <span id="ordersCountBadge" class="ml-auto bg-white/20 text-[10px] px-1.5 rounded-full">0</span></button>
@@ -80,13 +81,15 @@
         <button data-modulo="Cobros" id="tabCobrosBtn" class="menu-item"><i data-lucide="wallet" class="w-4 h-4"></i><span>Cobros</span></button>
         <button data-modulo="Products" id="tabProductsBtn" class="menu-item"><i data-lucide="package" class="w-4 h-4"></i><span>Productos</span></button>
         <button data-modulo="Catalogos" id="tabCatalogosBtn" class="menu-item"><i data-lucide="tags" class="w-4 h-4"></i><span>Marcas y Categorías</span></button>
-        <div class="hidden lg:block px-3 pt-4 pb-1 text-[10px] font-bold tracking-widest text-pink-200/60">CONTABILIDAD</div>
+        <div data-menu-titulo class="hidden lg:block px-3 pt-4 pb-1 text-[10px] font-bold tracking-widest text-pink-200/60">CONTABILIDAD</div>
         <button data-modulo="Cuentas" id="tabCuentasBtn" class="menu-item"><i data-lucide="landmark" class="w-4 h-4"></i><span>Cuentas</span></button>
         <button data-modulo="Cierre" id="tabCierreBtn" class="menu-item"><i data-lucide="calendar-clock" class="w-4 h-4 shrink-0"></i><span>Apertura y cierre</span><span id="cierreBadge" class="hidden"></span></button>
         <button data-modulo="Gastos" id="tabGastosBtn" class="menu-item"><i data-lucide="receipt" class="w-4 h-4"></i><span>Gastos</span></button>
         <button data-modulo="Nomina" id="tabNominaBtn" class="menu-item"><i data-lucide="briefcase-business" class="w-4 h-4"></i><span>Nómina y servicios</span><span id="nominaBadge" class="hidden ml-auto text-[10px] font-bold bg-red-500 text-white rounded-full px-1.5"></span></button>
         <button data-modulo="Reportes" id="tabReportesBtn" class="menu-item"><i data-lucide="line-chart" class="w-4 h-4"></i><span>Ventas y reportes</span></button>
         <button data-modulo="Conta" id="tabContaBtn" class="menu-item"><i data-lucide="scale" class="w-4 h-4"></i><span>Balance y libro</span></button>
+        <div data-menu-titulo class="hidden lg:block px-3 pt-4 pb-1 text-[10px] font-bold tracking-widest text-pink-200/60">EQUIPO</div>
+        <button data-modulo="Usuarios" id="tabUsuariosBtn" class="menu-item"><i data-lucide="user-cog" class="w-4 h-4 shrink-0"></i><span>Usuarios</span><span id="usuariosBadge" class="hidden ml-auto text-[10px] font-bold bg-red-500 text-white rounded-full px-1.5"></span></button>
       </nav>
     </aside>
 
@@ -525,7 +528,7 @@
           <p class="text-xs text-stone-500">Los pedidos de la tienda web llegan solos. Los de WhatsApp o del local los agregas con "Nuevo pedido". Solo tú ves esta sección.</p>
         </div>
         <div class="flex items-center gap-2">
-          <button id="newOrderBtn" class="px-3 py-1.5 bg-pink-600 hover:bg-pink-700 rounded-lg text-xs font-bold text-white flex items-center gap-1">
+          <button id="newOrderBtn" data-permiso="pedidos:crear" class="px-3 py-1.5 bg-pink-600 hover:bg-pink-700 rounded-lg text-xs font-bold text-white flex items-center gap-1">
             <i data-lucide="plus" class="w-3.5 h-3.5"></i><span>Nuevo pedido</span>
           </button>
           <button id="refreshOrdersBtn" class="px-3 py-1.5 bg-stone-100 hover:bg-stone-200 rounded-lg text-xs font-bold text-stone-700 flex items-center gap-1">
@@ -585,6 +588,20 @@
       </div>
     </div>
 
+    <!-- ================= SECTION: USUARIOS (solo admin) ================= -->
+    <div id="sectionUsuarios" class="space-y-4 hidden">
+      <div class="bg-white p-4 rounded-2xl border border-[#e9bfdf] shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 class="text-base font-bold text-stone-900">Usuarios y permisos</h2>
+          <p class="text-xs text-stone-500">Tus empleadas entran al mismo panel con su correo y contraseña, y solo ven lo que marques. Cancelar pedidos y descuentos mayores te llegan aquí para aprobar.</p>
+        </div>
+        <button id="usuariosActualizar" type="button" class="px-3 py-1.5 bg-stone-100 hover:bg-stone-200 rounded-lg text-xs font-bold text-stone-700 flex items-center gap-1 self-start"><i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i><span>Actualizar</span></button>
+      </div>
+      <div class="bg-white p-2 rounded-2xl border border-[#e9bfdf] shadow-sm">
+        <div id="usuariosTabs" class="flex items-center gap-1 overflow-x-auto text-xs font-semibold"></div>
+      </div>
+      <div id="usuariosContenido" class="bg-white rounded-2xl border border-[#e9bfdf] shadow-sm overflow-x-auto text-xs"></div>
+    </div>
   </main>
   </div>
 
@@ -735,6 +752,16 @@
   </div>
 
   <!-- Login Overlay -->
+  <div id="usuariosModal" class="fixed inset-0 z-50 overflow-y-auto hidden bg-stone-900/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
+    <div class="bg-white rounded-2xl max-w-2xl w-full shadow-2xl text-xs border border-[#e9bfdf] max-h-[92vh] overflow-y-auto">
+      <div class="px-5 py-3 border-b border-stone-100 flex items-center justify-between sticky top-0 bg-white rounded-t-2xl">
+        <h3 id="usuariosModalTitulo" class="text-sm font-bold text-stone-900">Empleada</h3>
+        <button type="button" data-us-cerrar class="p-1 text-stone-400 hover:text-stone-700"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <div id="usuariosModalBody" class="p-5"></div>
+    </div>
+  </div>
+
   <div id="loginOverlay" style="display:none" class="fixed inset-0 z-[60] bg-[#f7daef] items-center justify-center p-4">
     <form id="loginForm" class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl space-y-4 text-xs border border-[#e9bfdf]">
       <div class="text-center space-y-1">
@@ -1102,17 +1129,18 @@
 
   <script src="valquin-aromas.js"></script>
   <script src="products-data.js"></script>
-  <script src="pedidos-admin.js?v=20261214-13"></script>
-  <script src="clientes-admin.js?v=20261214-13"></script>
+  <script src="pedidos-admin.js?v=20261215-2"></script>
+  <script src="clientes-admin.js?v=20261215-2"></script>
   <script src="sistema-panel.js?v=20261214-13"></script>
-  <script src="stock-admin.js?v=20261215-1"></script>
-  <script src="cobros-admin.js?v=20261214-13"></script>
+  <script src="stock-admin.js?v=20261215-2"></script>
+  <script src="cobros-admin.js?v=20261215-2"></script>
   <script src="xlsx-mini.js?v=20261214-13"></script>
-  <script src="reportes-admin.js?v=20261214-19"></script>
+  <script src="reportes-admin.js?v=20261215-2"></script>
   <script src="cuentas-admin.js?v=20261214-13"></script>
   <script src="nomina-admin.js?v=20261214-13"></script>
-  <script src="cierre-admin.js?v=20261214-13"></script>
+  <script src="cierre-admin.js?v=20261215-2"></script>
   <script src="contabilidad-admin.js?v=20261214-13"></script>
+  <script src="usuarios-admin.js?v=20261215-2"></script>
   <script>
     const SUPABASE_CONFIG = {
       url: "https://hwwawmzorjlijnswwnpl.supabase.co",
@@ -1140,8 +1168,8 @@
       const autorizado = await requireAuth();
       if (!autorizado) return;
 
-      // 2b. Solo el administrador entra (aunque alguien más tenga cuenta en Supabase)
-      const esAdmin = await verificarAdmin();
+      // 2b. Entra el administrador (todo) o una empleada activa y en su horario (con límites)
+      const esAdmin = window.UsuariosAdmin ? await window.UsuariosAdmin.iniciar() : await verificarAdmin();
       if (!esAdmin) return;
 
       // 3. Carga instantánea del catálogo local mientras llega la nube
@@ -1461,6 +1489,7 @@
         if (nombre === "Cierre" && window.CierreAdmin) window.CierreAdmin.cargar();
         if (nombre === "Conta" && window.ContabilidadAdmin) window.ContabilidadAdmin.cargar();
         if ((nombre === "Reportes" || nombre === "Gastos") && window.ReportesAdmin) window.ReportesAdmin.cargar();
+        if (nombre === "Usuarios" && window.UsuariosAdmin) window.UsuariosAdmin.cargar();
         if (nombre === "Catalogos") { await fetchCatalogos(); renderCatalogos(); }
       };
       modulos.forEach(btn => btn.addEventListener("click", () => mostrarModulo(btn.dataset.modulo)));
@@ -1468,6 +1497,7 @@
       let moduloInicial = "Panel";
       try { moduloInicial = localStorage.getItem("tiffany_modulo") || "Panel"; } catch (e) {}
       if (!document.getElementById("section" + moduloInicial)) moduloInicial = "Panel";
+      if (window.UsuariosAdmin && !window.UsuariosAdmin.moduloPermitido(moduloInicial)) moduloInicial = window.UsuariosAdmin.primerModulo();
       mostrarModulo(moduloInicial);
 
       document.getElementById("refreshOrdersBtn").addEventListener("click", fetchOrders);
@@ -1481,6 +1511,7 @@
       if (window.NominaAdmin) window.NominaAdmin.setup();
       if (window.CierreAdmin) window.CierreAdmin.setup();
       if (window.ContabilidadAdmin) window.ContabilidadAdmin.setup();
+      if (window.UsuariosAdmin) { window.UsuariosAdmin.setup(); window.UsuariosAdmin.aplicar(); }
 
       // Filtros de estado de productos
       document.getElementById("filterStatusAll").addEventListener("click", () => {

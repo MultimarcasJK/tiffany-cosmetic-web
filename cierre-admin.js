@@ -107,7 +107,7 @@
       }).join("");
       cuerpo = `
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          ${k("Apertura", apert != null ? dinero(apert) : "—", c.abierto_en ? `contado a las ${hora(c.abierto_en)}` : "")}
+          ${k("Apertura", apert != null ? dinero(apert) : "—", c.abierto_en ? `contado a las ${hora(c.abierto_en)}${c.abierto_por ? " por " + esc(c.abierto_por) : ""}` : "")}
           ${k("Entró hoy", "+" + dinero(c.estado === "cerrada" ? sumaDet(c, "entradas") : totalEntra), "cobros, depósitos y traspasos", "text-emerald-700")}
           ${k("Salió hoy", "−" + dinero(c.estado === "cerrada" ? sumaDet(c, "salidas") : totalSale), "gastos, retiros y traspasos", "text-red-600")}
           ${c.estado === "cerrada"
@@ -170,8 +170,8 @@
               return `
               <tr class="hover:bg-stone-50/80">
                 <td class="py-2.5 px-4 font-bold text-stone-900 whitespace-nowrap">${fCorta(c.fecha)}</td>
-                <td class="py-2.5 px-4 text-stone-500">${hora(c.abierto_en) || "—"}</td>
-                <td class="py-2.5 px-4 text-stone-500">${cerrada ? hora(c.cerrado_en) : `<span class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold text-[10px]">Abierto</span>`}</td>
+                <td class="py-2.5 px-4 text-stone-500">${hora(c.abierto_en) || "—"}${c.abierto_por ? `<div class="text-[10px] text-stone-400">${esc(c.abierto_por)}</div>` : ""}</td>
+                <td class="py-2.5 px-4 text-stone-500">${cerrada ? hora(c.cerrado_en) + (c.cerrado_por ? `<div class="text-[10px] text-stone-400">${esc(c.cerrado_por)}</div>` : "") : `<span class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold text-[10px]">Abierto</span>`}</td>
                 <td class="py-2.5 px-4 text-right">${c.total_apertura != null ? dinero(c.total_apertura) : "—"}</td>
                 <td class="py-2.5 px-4 text-right text-emerald-700">${cerrada ? "+" + dinero(sumaDet(c, "entradas")) : "—"}</td>
                 <td class="py-2.5 px-4 text-right text-red-600">${cerrada ? "−" + dinero(sumaDet(c, "salidas")) : "—"}</td>
@@ -181,7 +181,7 @@
                 <td class="py-2.5 px-4 text-right whitespace-nowrap">
                   ${cerrada ? `<button type="button" data-cierre-wa="${esc(c.fecha)}" class="p-1.5 rounded-lg text-emerald-600 hover:text-emerald-800 hover:bg-emerald-50" title="Enviar por WhatsApp"><i data-lucide="message-circle" class="w-3.5 h-3.5"></i></button><button type="button" data-cierre-imprimir="${esc(c.fecha)}" class="p-1.5 rounded-lg text-stone-500 hover:text-stone-900 hover:bg-stone-100" title="Ver / imprimir"><i data-lucide="printer" class="w-3.5 h-3.5"></i></button>`
                     : `<button type="button" data-cierre-cerrar="${esc(c.fecha)}" class="px-2 py-1 bg-[#ca305a] text-white rounded-lg font-bold">Cerrar</button>`}
-                  <button type="button" data-cierre-borrar="${esc(c.fecha)}" class="p-1.5 rounded-lg text-red-500 hover:text-red-700 hover:bg-red-50" title="Eliminar registro"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                  <button type="button" data-cierre-borrar="${esc(c.fecha)}" class="solo-admin p-1.5 rounded-lg text-red-500 hover:text-red-700 hover:bg-red-50" title="Eliminar registro"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
                 </td>
               </tr>`;
             }).join("") : `<tr><td colspan="10" class="py-8 text-center text-stone-400">Todavía no hay aperturas ni cierres registrados.</td></tr>`}
@@ -366,7 +366,7 @@
       .firmas{display:flex;justify-content:space-between;margin-top:60px} .firmas div{width:40%;border-top:1px solid #444;text-align:center;padding-top:6px}
     </style></head><body>
       <div class="cab"><div><div class="marca">TIFFANY COSMETIC</div><div class="sub">CIERRE DE CAJA Y CUENTAS</div><div style="font-size:14px;font-weight:700;margin-top:4px">${fLarga(fecha)}</div></div>
-        <div class="gris" style="text-align:right">Abrió: ${hora(c.abierto_en) || "—"} · Cerró: ${hora(c.cerrado_en) || "—"}<br>Impreso: ${new Date().toLocaleString("es-EC")}</div></div>
+        <div class="gris" style="text-align:right">Abrió: ${hora(c.abierto_en) || "—"}${c.abierto_por ? " (" + esc(c.abierto_por) + ")" : ""} · Cerró: ${hora(c.cerrado_en) || "—"}${c.cerrado_por ? " (" + esc(c.cerrado_por) + ")" : ""}<br>Impreso: ${new Date().toLocaleString("es-EC")}</div></div>
       <div class="kpis"><div class="k"><span>Apertura</span><b>${c.total_apertura != null ? dinero(c.total_apertura) : "—"}</b></div><div class="k"><span>Esperado</span><b>${dinero(c.total_esperado)}</b></div>
         <div class="k"><span>Contado</span><b>${dinero(c.total_contado)}</b></div><div class="k"><span>Diferencia</span><b class="${r2(c.diferencia) < 0 ? "r" : r2(c.diferencia) > 0 ? "v" : ""}">${Math.abs(r2(c.diferencia)) < 0.005 ? "Cuadra" : dinero(c.diferencia)}</b></div></div>
       <table><thead><tr><th>Cuenta</th><th class="n">Apertura</th><th class="n">Entradas</th><th class="n">Salidas</th><th class="n">Esperado</th><th class="n">Contado</th><th class="n">Diferencia</th></tr></thead><tbody>${filas}</tbody></table>
@@ -387,7 +387,7 @@
     const lineas = [
       "*TIFFANY COSMETIC*",
       `*Cierre de caja* · ${fLarga(fecha)}`,
-      `Abrió ${hora(c.abierto_en) || "—"} · Cerró ${hora(c.cerrado_en) || "—"}`,
+      `Abrió ${hora(c.abierto_en) || "—"}${c.abierto_por ? " (" + c.abierto_por + ")" : ""} · Cerró ${hora(c.cerrado_en) || "—"}${c.cerrado_por ? " (" + c.cerrado_por + ")" : ""}`,
       "",
       ...det.map(x => [
         `*${x.nombre}*`,

@@ -95,11 +95,15 @@
   }
 
   // ---------- módulo Reportes ----------
+  const puedeR = (m, a) => !window.puedeHacer || window.puedeHacer(m, a);
   function render() {
     const cont = document.getElementById("reportesContenido");
     if (!cont) return;
+    // Empleada con permiso de costos pero sin reportes: solo ve la pestaña Costos
+    const soloCostos = !puedeR("reportes", "ver");
+    if (soloCostos) pestana = "costos";
     document.querySelectorAll("[data-rep-pestana]").forEach(b => {
-      b.className = "px-3 py-1.5 rounded-lg whitespace-nowrap " + (b.dataset.repPestana === pestana ? "bg-pink-600 text-white font-bold" : "text-stone-600 hover:text-stone-900");
+      b.className = "px-3 py-1.5 rounded-lg whitespace-nowrap " + (soloCostos && b.dataset.repPestana !== "costos" ? "hidden " : "") + (b.dataset.repPestana === pestana ? "bg-pink-600 text-white font-bold" : "text-stone-600 hover:text-stone-900");
     });
     document.querySelectorAll("[data-rep-periodo]").forEach(b => {
       b.className = "px-3 py-1.5 rounded-lg whitespace-nowrap " + (b.dataset.repPeriodo === periodo ? "bg-[#ca305a] text-white font-bold" : "text-stone-600 hover:text-stone-900");
@@ -223,7 +227,7 @@
   function celdaStock(p) {
     const s = stockDe(p.id);
     const cl = s === undefined ? "" : s <= 0 ? "text-red-600 font-bold" : "text-stone-900 font-bold";
-    return `<input type="number" min="0" step="1" data-stock="${esc(p.id)}" value="${s ?? ""}" placeholder="—" title="${s === undefined ? "Sin control de stock: escribe la cantidad y presiona Enter" : "Escribe la cantidad que tienes y presiona Enter"}" class="w-16 border border-stone-200 rounded-lg p-1.5 text-right ${cl}">`;
+    return `<input type="number" min="0" step="1" data-stock="${esc(p.id)}" ${puedeR("stock", "contar") ? "" : "disabled"} value="${s ?? ""}" placeholder="—" title="${s === undefined ? "Sin control de stock: escribe la cantidad y presiona Enter" : "Escribe la cantidad que tienes y presiona Enter"}" class="w-16 border border-stone-200 rounded-lg p-1.5 text-right ${cl}">`;
   }
 
   function vistaCostos() {
@@ -249,7 +253,7 @@
       const g = precio - costo, m = g / costo;
       const cl = m < 0.2 ? "text-red-600" : m < 0.4 ? "text-amber-700" : "text-emerald-700";
       return `<div class="font-bold ${cl}">${dinero(g)}</div>
-        <div class="inline-flex items-center gap-0.5 mt-0.5"><input type="number" step="1" data-pct="${esc(p.id)}" data-campo="${campo}" value="${isFinite(m) ? Math.round(m * 1000) / 10 : ""}" title="Escribe el % sobre el costo y presiona Enter para cambiar el precio" class="w-16 border border-stone-200 rounded-md px-1 py-0.5 text-right text-[11px] ${cl}"><span class="text-[10px] text-stone-500">%</span></div>`;
+        <div class="inline-flex items-center gap-0.5 mt-0.5"><input type="number" step="1" data-pct="${esc(p.id)}" ${puedeR("productos", "editar") ? "" : "disabled"} data-campo="${campo}" value="${isFinite(m) ? Math.round(m * 1000) / 10 : ""}" title="Escribe el % sobre el costo y presiona Enter para cambiar el precio" class="w-16 border border-stone-200 rounded-md px-1 py-0.5 text-right text-[11px] ${cl}"><span class="text-[10px] text-stone-500">%</span></div>`;
     };
     return `
       <div class="p-3 flex flex-col sm:flex-row sm:items-center gap-2 text-xs border-b border-stone-100">
@@ -277,7 +281,7 @@
               <td class="py-2 px-4 text-right">${dinero(precioDetal(p))}</td>
               <td class="py-2 px-4 text-right">${dinero(precioMayor(p))}</td>
               <td class="py-2 px-4 text-right">${dinero(precioDocena(p))}</td>
-              <td class="py-2 px-4 text-center"><input type="number" min="0" step="0.01" data-costo="${esc(p.id)}" value="${costos[p.id] ?? ""}" placeholder="$" class="w-20 border border-stone-200 rounded-lg p-1.5 text-right"></td>
+              <td class="py-2 px-4 text-center"><input type="number" min="0" step="0.01" data-costo="${esc(p.id)}" value="${costos[p.id] ?? ""}" ${puedeR("costos", "editar") ? "" : "disabled"} placeholder="$" class="w-20 border border-stone-200 rounded-lg p-1.5 text-right"></td>
               <td class="py-2 px-4 text-center">${celdaStock(p)}</td>
               <td class="py-2 px-4 text-right">${margen(p, "precio_unitario", precioDetal(p), costos[p.id])}</td>
               <td class="py-2 px-4 text-right">${margen(p, "precio_mayor", precioMayor(p), costos[p.id])}</td>

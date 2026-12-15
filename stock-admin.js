@@ -127,16 +127,16 @@
             <span class="inline-block min-w-[3rem] px-2 py-1 rounded-lg border font-extrabold text-sm ${colores[e]}">${e === "contar" ? "Por contar" : inv ? inv.stock : (e === "oculto" ? "Agotado" : "—")}</span>
           </td>
           <td class="py-2 px-4 text-center">
-            ${inv ? `<input type="number" min="0" value="${inv.stock_minimo}" data-stock-minimo="${id}" class="w-14 border border-stone-200 rounded-lg p-1 text-center">` : `<span class="text-stone-300">—</span>`}
+            ${inv ? `<input type="number" min="0" value="${inv.stock_minimo}" data-stock-minimo="${id}" ${puede("contar") ? "" : "disabled"} class="w-14 border border-stone-200 rounded-lg p-1 text-center">` : `<span class="text-stone-300">—</span>`}
           </td>
           <td class="py-2 px-4">
-            <div class="flex items-center gap-1">
+            <div class="flex items-center gap-1 ${puede("contar") ? "" : "hidden"}">
               <input type="number" min="0" placeholder="${inv ? "Hay…" : "Cantidad"}" title="${inv ? "Escribe cuántos hay" : "Escribe la cantidad, o déjalo vacío para activarlo y contarlo después"}" data-stock-conteo="${id}" class="w-20 border border-stone-200 rounded-lg p-1.5 text-center">
               <button type="button" data-stock-guardar="${id}" class="px-2 py-1.5 bg-pink-600 hover:bg-pink-700 text-white rounded-lg font-bold">${inv ? "Ajustar" : "Activar"}</button>
             </div>
           </td>
           <td class="py-2 px-4 text-right whitespace-nowrap">
-            <button type="button" data-stock-ingreso="${id}" class="px-2 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 rounded-lg font-bold">+ Ingreso</button>
+            <button type="button" data-stock-ingreso="${id}" class="${puede("ingresar") || puede("contar") ? "" : "hidden"} px-2 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 rounded-lg font-bold">+ Ingreso</button>
             <button type="button" data-stock-historial="${id}" class="px-2 py-1 bg-stone-100 hover:bg-stone-200 text-stone-700 rounded-lg font-bold">Historial</button>
           </td>
         </tr>`;
@@ -144,11 +144,11 @@
   }
 
   // ---------- acciones ----------
-  async function registrar(productoId, tipo, cantidad, nota) {
+  async function registrar(productoId, tipo, cantidad, nota, extra) {
     if (!listo) { alert("Primero corre fase3_stock.sql en Supabase."); return false; }
     if (!cantidad && inventario[productoId]) return true;   // sin cambios
     const { data, error } = await sb.from("movimientos_stock")
-      .insert([{ producto_id: productoId, tipo, cantidad, nota: nota || null }]).select().single();
+      .insert([{ producto_id: productoId, tipo, cantidad, nota: nota || null, ...(extra || {}) }]).select().single();
     if (error) { alert("No se pudo guardar el stock: " + error.message); return false; }
     const inv = inventario[productoId] || (inventario[productoId] = { producto_id: productoId, stock_minimo: 3, agotado_auto: false });
     inv.stock = data.stock_resultante;
@@ -218,6 +218,28 @@
     render();
   }
 
+  // Permisos (fase 10)
+  const esAdmin = () => !window.esAdministrador || window.esAdministrador();
+  const puede = (a) => !window.puedeHacer || window.puedeHacer("stock", a);
+
+  // Foto de la factura: se achica y se guarda en la carpeta privada "facturas"
+  async function subirFactura(archivo, productoId) {
+    let blob = archivo;
+    try {
+      const img = await createImageBitmap(archivo);
+      const k = Math.min(1, 1600 / Math.max(img.width, img.height));
+      const c = document.createElement("canvas");
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      blob = await new Promise(r => c.toBlob(r, "image/jpeg", 0.8)) || archivo;
+    } catch (e) {}
+    const hoy = new Date().toISOString().slice(0, 10);
+    const ruta = `${hoy}/${String(productoId).replace(/[^a-z0-9_-]/gi, "").slice(0, 40)}-${Date.now()}.jpg`;
+    const { error } = await sb.storage.from("facturas").upload(ruta, blob, { contentType: "image/jpeg" });
+    if (error) { alert("No se pudo subir la foto: " + error.message + "\n\nSi es la primera vez, corre fase10_usuarios.sql en Supabase."); return null; }
+    return ruta;
+  }
+
   function abrirIngreso(productoId) {
     const p = products.find(x => String(x.id) === String(productoId));
     const inv = inventario[productoId];
@@ -230,22 +252,42 @@
           <label class="space-y-1"><span class="font-semibold text-stone-700">Tipo</span>
             <select name="tipo" class="w-full border border-stone-200 rounded-lg p-2">
               <option value="ingreso">Ingreso (compra / llegó mercadería)</option>
-              <option value="ajuste_menos">Salida (dañado, regalo, uso propio)</option>
+              ${puede("contar") ? `<option value="ajuste_menos">Salida (dañado, regalo, uso propio)</option>` : ""}
             </select></label>
           <label class="space-y-1"><span class="font-semibold text-stone-700">Unidades *</span>
             <input name="cantidad" type="number" min="1" required class="w-full border border-stone-200 rounded-lg p-2"></label>
         </div>
         <label class="block space-y-1"><span class="font-semibold text-stone-700">Nota</span>
           <input name="nota" placeholder="Ej.: proveedor, factura, motivo…" class="w-full border border-stone-200 rounded-lg p-2"></label>
+        <label class="block space-y-1" data-solo-ingreso><span class="font-semibold text-stone-700">Foto de la factura ${esAdmin() ? '<span class="font-normal text-stone-400">(opcional)</span>' : "*"}</span>
+          <input name="foto" type="file" accept="image/*" capture="environment" ${esAdmin() ? "" : "required"} class="w-full border border-stone-200 rounded-lg p-2 bg-white">
+          <span class="text-[10px] text-stone-500">${esAdmin() ? "Queda guardada en privado con el ingreso." : "El administrador la revisa después."}</span></label>
         <div class="flex justify-end"><button type="submit" class="px-4 py-2 bg-pink-600 hover:bg-pink-700 text-white rounded-lg font-bold">Guardar</button></div>
       </form>`;
-    document.getElementById("stockIngresoForm").addEventListener("submit", async (ev) => {
+    const formIng = document.getElementById("stockIngresoForm");
+    formIng.querySelector("[name=tipo]").addEventListener("change", (e) => {
+      const caja = formIng.querySelector("[data-solo-ingreso]"), foto = formIng.querySelector("[name=foto]");
+      const ingreso = e.target.value === "ingreso";
+      caja.classList.toggle("hidden", !ingreso);
+      foto.required = ingreso && !esAdmin();
+    });
+    formIng.addEventListener("submit", async (ev) => {
       ev.preventDefault();
       const f = new FormData(ev.target);
       const n = Math.abs(parseInt(f.get("cantidad")) || 0);
       if (!n) return;
       const salida = f.get("tipo") === "ajuste_menos";
-      const ok = await registrar(productoId, salida ? "ajuste" : "ingreso", salida ? -n : n, String(f.get("nota") || "").trim());
+      const btn = ev.target.querySelector("[type=submit]");
+      let extra = null;
+      const archivo = f.get("foto");
+      if (!salida && archivo && archivo.size) {
+        btn.disabled = true; btn.textContent = "Subiendo foto…";
+        const ruta = await subirFactura(archivo, productoId);
+        btn.disabled = false; btn.textContent = "Guardar";
+        if (!ruta) return;
+        extra = { foto_factura: ruta };
+      }
+      const ok = await registrar(productoId, salida ? "ajuste" : "ingreso", salida ? -n : n, String(f.get("nota") || "").trim(), extra);
       if (ok) { cerrar(); render(); }
     });
     abrir();
@@ -268,7 +310,7 @@
         <div class="flex items-center gap-2 p-2 rounded-lg border border-stone-100">
           <span class="text-stone-400 whitespace-nowrap w-24">${esc(fechaHora(m.fecha))}</span>
           <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${t.clase}">${t.nombre}</span>
-          <span class="flex-1 truncate text-stone-700">${p ? "" : `<b>${esc(nombres[m.producto_id] || m.producto_id)}</b> · `}${esc(m.nota || "")}</span>
+          <span class="flex-1 truncate text-stone-700">${p ? "" : `<b>${esc(nombres[m.producto_id] || m.producto_id)}</b> · `}${esc(m.nota || "")}${m.creado_por ? ` <span class="text-stone-400">· ${esc(m.creado_por)}</span>` : ""}${m.foto_factura ? ` <span title="Tiene foto de factura">📎</span>` : ""}</span>
           <span class="font-extrabold ${m.cantidad >= 0 ? "text-emerald-700" : "text-red-600"}">${m.cantidad > 0 ? "+" : ""}${m.cantidad}</span>
           <span class="text-stone-500 w-12 text-right">= ${m.stock_resultante ?? "-"}</span>
         </div>`;
@@ -278,7 +320,7 @@
       ${p && inventario[productoId] ? `
         <div class="pt-3 border-t border-stone-100 flex justify-between items-center">
           <span class="text-stone-500">¿Ya no quieres controlar el stock de este producto?</span>
-          <button type="button" id="stockQuitarControl" class="px-3 py-1.5 text-red-600 hover:bg-red-50 rounded-lg font-bold">Quitar control</button>
+          <button type="button" id="stockQuitarControl" class="solo-admin px-3 py-1.5 text-red-600 hover:bg-red-50 rounded-lg font-bold">Quitar control</button>
         </div>` : ""}`;
     const quitar = document.getElementById("stockQuitarControl");
     if (quitar) quitar.addEventListener("click", async () => {
