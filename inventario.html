@@ -105,7 +105,9 @@
     render();
   }
 
-  const contado = (p) => p.stock !== null && p.stock !== undefined;
+  // "Por contar" = activado en el panel con stock 0 pero todavía visible en la tienda
+  const porContar = (p) => p.stock !== null && p.stock !== undefined && p.stock <= 0 && p.disponible !== false;
+  const contado = (p) => p.stock !== null && p.stock !== undefined && !porContar(p);
   const ESTADOS = [
     ["todos", "Todos", () => true],
     ["falta", "Sin contar", p => !contado(p)],
@@ -141,7 +143,7 @@
         </div>
         <div class="flex-1 min-w-0">
           <p class="font-bold text-sm leading-snug">${esc(p.titulo)}</p>
-          <p class="text-xs text-stone-500 truncate">${esc([p.marca, p.categoria].filter(Boolean).join(" · "))}${p.disponible === false ? ` · <span class="text-red-600 font-semibold">agotado en la web</span>` : ""}</p>
+          <p class="text-xs text-stone-500 truncate">${esc([p.marca, p.categoria].filter(Boolean).join(" · "))}${porContar(p) ? ` · <span class="text-amber-600 font-semibold">por contar</span>` : p.disponible === false ? ` · <span class="text-red-600 font-semibold">agotado en la web</span>` : ""}</p>
           <div class="mt-2 grid grid-cols-2 gap-2">
             <label class="block">
               <span class="text-[10px] font-bold uppercase tracking-wider text-[#8e1f3d]">Stock</span>
@@ -180,7 +182,7 @@
       if (/PIN|desactivado|intentos/i.test(data.error)) { salir(data.error); return; }
       aviso(data.error); return;
     }
-    p.stock = data.stock; p.costo = data.costo;
+    p.stock = data.stock; p.costo = data.costo; if ("disponible" in data) p.disponible = data.disponible;
     input.classList.remove("border-stone-200", "border-red-400"); input.classList.add("border-emerald-300");
     aviso("✓ Guardado");
     // Actualizar contador sin redibujar (para no perder el foco)
