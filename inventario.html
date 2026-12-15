@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#5b0f2a">
+  <title>Inventario · Tiffany Cosmetic</title>
+  <link rel="icon" type="image/jpeg" href="logo.jpg">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    body { font-family: 'Outfit', sans-serif; background:#fbe7f0; }
+    input[type=number]::-webkit-inner-spin-button { opacity: 1; }
+    .chip { padding:.4rem .8rem; border-radius:999px; font-size:.8rem; font-weight:600; white-space:nowrap; border:1px solid #e9bfdf; background:#fff; color:#57534e; }
+    .chip.on { background:#db2777; border-color:#db2777; color:#fff; }
+  </style>
+</head>
+<body class="min-h-screen text-stone-800">
+
+  <!-- Pantalla de PIN -->
+  <section id="pantallaPin" class="min-h-screen flex items-center justify-center p-6">
+    <form id="formPin" class="w-full max-w-xs bg-white rounded-3xl shadow-lg p-6 text-center space-y-4">
+      <img src="logo.jpg" alt="" class="w-16 h-16 rounded-full mx-auto">
+      <div>
+        <h1 class="text-xl font-extrabold text-[#5b0f2a]">Inventario</h1>
+        <p class="text-sm text-stone-500">Tiffany Cosmetic</p>
+      </div>
+      <input id="pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="off"
+             placeholder="PIN" class="w-full text-center text-2xl tracking-[.5em] border-2 border-pink-200 rounded-2xl p-3 focus:outline-none focus:border-pink-500">
+      <p id="pinError" class="text-sm font-semibold text-red-600 hidden"></p>
+      <button id="btnEntrar" class="w-full bg-pink-600 hover:bg-pink-700 text-white font-bold rounded-2xl py-3">Entrar</button>
+    </form>
+  </section>
+
+  <!-- Lista de productos -->
+  <section id="pantallaLista" class="hidden pb-24">
+    <header class="sticky top-0 z-10 bg-[#5b0f2a] text-white px-4 pt-3 pb-3 shadow">
+      <div class="flex items-center justify-between gap-3">
+        <div class="min-w-0">
+          <h1 class="font-extrabold leading-tight">Inventario</h1>
+          <p id="progreso" class="text-xs text-pink-200"></p>
+        </div>
+        <button id="btnSalir" class="text-xs font-semibold border border-pink-300 rounded-full px-3 py-1.5">Salir</button>
+      </div>
+      <div class="mt-2 h-1.5 bg-white/20 rounded-full overflow-hidden"><div id="barra" class="h-full bg-pink-400 w-0 transition-all"></div></div>
+      <input id="buscar" type="search" placeholder="Buscar producto o marca…" class="mt-3 w-full rounded-xl px-3 py-2 text-stone-800">
+    </header>
+
+    <div class="px-4 py-3 space-y-2">
+      <div class="flex gap-2 overflow-x-auto pb-1" id="filtros"></div>
+      <select id="categoria" class="w-full border border-[#e9bfdf] rounded-xl p-2 bg-white text-sm"></select>
+    </div>
+
+    <ul id="lista" class="px-4 space-y-3"></ul>
+    <p id="vacio" class="hidden text-center text-stone-500 py-10">Ningún producto coincide.</p>
+  </section>
+
+  <div id="aviso" class="hidden fixed bottom-4 left-1/2 -translate-x-1/2 bg-stone-900 text-white text-sm font-semibold rounded-full px-4 py-2 shadow-lg z-20"></div>
+
+<script>
+(function () {
+  const sb = window.supabase.createClient(
+    "https://hwwawmzorjlijnswwnpl.supabase.co",
+    "sb_publishable_Nq4PUpBLhxVYaV5l0LuCCA_4Il5jh_b",
+    { auth: { persistSession: false } }
+  );
+  const CLAVE = "tiffany_inv_pin";
+  let pin = sessionStorage.getItem(CLAVE) || "";
+  let productos = [];
+  const filtro = { texto: "", estado: "todos", categoria: "" };
+
+  const $ = (id) => document.getElementById(id);
+  const esc = (v) => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const norm = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+
+  function aviso(txt, ms = 1800) {
+    const a = $("aviso"); a.textContent = txt; a.classList.remove("hidden");
+    clearTimeout(aviso.t); aviso.t = setTimeout(() => a.classList.add("hidden"), ms);
+  }
+
+  function salir(msg) {
+    pin = ""; sessionStorage.removeItem(CLAVE); productos = [];
+    $("pantallaLista").classList.add("hidden");
+    $("pantallaPin").classList.remove("hidden");
+    $("pin").value = "";
+    if (msg) { $("pinError").textContent = msg; $("pinError").classList.remove("hidden"); }
+  }
+
+  async function entrar(p) {
+    $("btnEntrar").disabled = true; $("btnEntrar").textContent = "Entrando…";
+    $("pinError").classList.add("hidden");
+    const { data, error } = await sb.rpc("inventario_empleada_listar", { p_pin: p });
+    $("btnEntrar").disabled = false; $("btnEntrar").textContent = "Entrar";
+    if (error || !data || !data.ok) {
+      salir(error ? "No hay conexión. Intenta otra vez." : data.error);
+      return;
+    }
+    pin = p; sessionStorage.setItem(CLAVE, p);
+    productos = data.productos || [];
+    $("pantallaPin").classList.add("hidden");
+    $("pantallaLista").classList.remove("hidden");
+    armarFiltros();
+    render();
+  }
+
+  const contado = (p) => p.stock !== null && p.stock !== undefined;
+  const ESTADOS = [
+    ["todos", "Todos", () => true],
+    ["falta", "Sin contar", p => !contado(p)],
+    ["listos", "Contados", p => contado(p)],
+    ["sincosto", "Sin costo", p => p.costo === null || p.costo === undefined]
+  ];
+
+  function armarFiltros() {
+    const cats = [...new Set(productos.map(p => p.categoria || "Sin categoría"))].sort((a, b) => a.localeCompare(b, "es"));
+    $("categoria").innerHTML = `<option value="">Todas las categorías</option>` + cats.map(c => `<option>${esc(c)}</option>`).join("");
+    $("categoria").value = filtro.categoria;
+  }
+
+  function render() {
+    const total = productos.length, listos = productos.filter(contado).length;
+    $("progreso").textContent = `${listos} de ${total} productos contados`;
+    $("barra").style.width = total ? (listos / total * 100) + "%" : "0";
+
+    $("filtros").innerHTML = ESTADOS.map(([k, nombre, f]) =>
+      `<button type="button" data-estado="${k}" class="chip ${filtro.estado === k ? "on" : ""}">${nombre} (${productos.filter(f).length})</button>`).join("");
+
+    const fEstado = ESTADOS.find(e => e[0] === filtro.estado)[2];
+    const t = norm(filtro.texto);
+    const lista = productos.filter(p => fEstado(p)
+      && (!filtro.categoria || (p.categoria || "Sin categoría") === filtro.categoria)
+      && (!t || norm(p.titulo + " " + p.marca).includes(t)));
+
+    $("vacio").classList.toggle("hidden", lista.length > 0);
+    $("lista").innerHTML = lista.map(p => `
+      <li class="bg-white rounded-2xl shadow-sm p-3 flex gap-3" data-id="${esc(p.id)}">
+        <div class="w-16 h-16 shrink-0 rounded-xl bg-pink-50 overflow-hidden">
+          ${p.imagen ? `<img src="${esc(p.imagen)}" alt="" loading="lazy" class="w-full h-full object-cover" onerror="this.remove()">` : ""}
+        </div>
+        <div class="flex-1 min-w-0">
+          <p class="font-bold text-sm leading-snug">${esc(p.titulo)}</p>
+          <p class="text-xs text-stone-500 truncate">${esc([p.marca, p.categoria].filter(Boolean).join(" · "))}${p.disponible === false ? ` · <span class="text-red-600 font-semibold">agotado en la web</span>` : ""}</p>
+          <div class="mt-2 grid grid-cols-2 gap-2">
+            <label class="block">
+              <span class="text-[10px] font-bold uppercase tracking-wider text-[#8e1f3d]">Stock</span>
+              <input type="number" inputmode="numeric" min="0" step="1" data-campo="stock" value="${contado(p) ? p.stock : ""}" placeholder="—"
+                     class="w-full border-2 ${contado(p) ? "border-emerald-300" : "border-stone-200"} rounded-xl p-2 text-lg font-bold text-center">
+            </label>
+            <label class="block">
+              <span class="text-[10px] font-bold uppercase tracking-wider text-[#8e1f3d]">Costo $</span>
+              <input type="text" inputmode="decimal" autocomplete="off" data-campo="costo" value="${p.costo ?? ""}" placeholder="0.00"
+                     class="w-full border-2 ${p.costo != null ? "border-emerald-300" : "border-stone-200"} rounded-xl p-2 text-lg font-bold text-center">
+            </label>
+          </div>
+        </div>
+      </li>`).join("");
+  }
+
+  async function guardar(input) {
+    const li = input.closest("li"); const id = li.dataset.id;
+    const p = productos.find(x => String(x.id) === id); if (!p) return;
+    const campo = input.dataset.campo, raw = input.value.trim();
+    if (raw === "") { input.value = campo === "stock" ? (contado(p) ? p.stock : "") : (p.costo ?? ""); return; }
+    const valor = campo === "stock" ? parseInt(raw, 10) : Math.round(parseFloat(raw.replace(",", ".")) * 100) / 100;
+    if (isNaN(valor) || valor < 0) { aviso("Número inválido"); input.focus(); return; }
+    if (campo === "stock" && contado(p) && p.stock === valor) return;
+    if (campo === "costo" && p.costo != null && Number(p.costo) === valor) return;
+
+    input.disabled = true; input.classList.add("opacity-50");
+    const { data, error } = await sb.rpc("inventario_empleada_guardar", {
+      p_pin: pin, p_producto_id: id,
+      p_stock: campo === "stock" ? valor : null,
+      p_costo: campo === "costo" ? valor : null
+    });
+    input.disabled = false; input.classList.remove("opacity-50");
+    if (error) { aviso("No se guardó. Revisa el internet."); input.classList.replace("border-emerald-300", "border-red-400") || input.classList.add("border-red-400"); return; }
+    if (!data.ok) {
+      if (/PIN|desactivado|intentos/i.test(data.error)) { salir(data.error); return; }
+      aviso(data.error); return;
+    }
+    p.stock = data.stock; p.costo = data.costo;
+    input.classList.remove("border-stone-200", "border-red-400"); input.classList.add("border-emerald-300");
+    aviso("✓ Guardado");
+    // Actualizar contador sin redibujar (para no perder el foco)
+    const total = productos.length, listos = productos.filter(contado).length;
+    $("progreso").textContent = `${listos} de ${total} productos contados`;
+    $("barra").style.width = (listos / total * 100) + "%";
+  }
+
+  // Eventos
+  $("formPin").addEventListener("submit", e => { e.preventDefault(); const v = $("pin").value.trim(); if (v) entrar(v); });
+  $("btnSalir").addEventListener("click", () => salir());
+  $("buscar").addEventListener("input", e => { filtro.texto = e.target.value; render(); });
+  $("categoria").addEventListener("change", e => { filtro.categoria = e.target.value; render(); });
+  $("filtros").addEventListener("click", e => { const b = e.target.closest("[data-estado]"); if (b) { filtro.estado = b.dataset.estado; render(); } });
+  $("lista").addEventListener("change", e => { if (e.target.dataset.campo) guardar(e.target); });
+  $("lista").addEventListener("keydown", e => {
+    if (e.key !== "Enter" || !e.target.dataset.campo) return;
+    e.preventDefault();
+    const inputs = [...$("lista").querySelectorAll("input[data-campo]")];
+    const sig = inputs[inputs.indexOf(e.target) + 1];
+    if (sig) sig.focus(); else e.target.blur();
+  });
+
+  if (pin) entrar(pin);
+})();
+</script>
+</body>
+</html>
