@@ -26,14 +26,14 @@
   function estadoDe(p) {
     const inv = inventario[p.id];
     if (!inv) return p.disponible === false ? "oculto" : "sin";   // agotado desde antes, sin conteo
-    if (inv.stock <= 0) return "agotado";
+    if (inv.stock <= 0) return p.disponible === false ? "agotado" : "contar"; // activado sin cantidad: falta contarlo
     if (inv.stock <= inv.stock_minimo) return "bajo";
     return "ok";
   }
 
   function resumen() {
     const lista = (typeof products === "undefined" ? [] : products);
-    let bajo = 0, agotados = 0, controlados = 0, unidades = 0;
+    let bajo = 0, agotados = 0, controlados = 0, unidades = 0, porContar = 0;
     lista.forEach(p => {
       const e = estadoDe(p);
       if (e === "oculto") { agotados++; return; }
@@ -41,9 +41,10 @@
       controlados++;
       unidades += Math.max(0, inventario[p.id].stock);
       if (e === "bajo") bajo++;
+      if (e === "contar") porContar++;
       if (e === "agotado") agotados++;
     });
-    return { total: lista.length, controlados, bajo, agotados, unidades, listo };
+    return { total: lista.length, controlados, bajo, agotados, unidades, porContar, listo };
   }
 
   async function cargar() {
@@ -87,12 +88,12 @@
 
     const ocultos = (products || []).filter(p => estadoDe(p) === "oculto").length;
     const agotCtrl = r.agotados - ocultos;
-    const filtros = [["todos", "Todos", r.total], ["bajo", "Stock bajo", r.bajo], ["agotado", "Agotados", r.agotados], ["ok", "Con stock", r.controlados - r.bajo - agotCtrl], ["sin", "Sin control", r.total - r.controlados - ocultos]];
+    const filtros = [["todos", "Todos", r.total], ["bajo", "Stock bajo", r.bajo], ["agotado", "Agotados", r.agotados], ["ok", "Con stock", r.controlados - r.bajo - agotCtrl - r.porContar], ["contar", "Por contar", r.porContar], ["sin", "Sin control", r.total - r.controlados - ocultos]];
     document.getElementById("stockFiltros").innerHTML = filtros.map(([id, n, c]) =>
       `<button type="button" data-stock-filtro="${id}" class="px-3 py-1.5 rounded-lg whitespace-nowrap ${filtro.tipo === id ? "bg-pink-600 text-white font-bold" : "text-stone-600 hover:text-stone-900"}">${n} <span class="opacity-70">${c}</span></button>`).join("");
 
     const t = filtro.texto.trim().toLowerCase();
-    const orden = { agotado: 0, oculto: 0, bajo: 1, ok: 2, sin: 3 };
+    const orden = { agotado: 0, oculto: 0, contar: 1, bajo: 1, ok: 2, sin: 3 };
     const lista = (products || [])
       .filter(p => filtro.tipo === "todos" || estadoDe(p) === filtro.tipo || (filtro.tipo === "agotado" && estadoDe(p) === "oculto"))
       .filter(p => !t || (nombre(p) + " " + categoria(p)).toLowerCase().includes(t))
@@ -108,6 +109,7 @@
       bajo: "bg-amber-100 text-amber-800 border-amber-300",
       agotado: "bg-red-100 text-red-700 border-red-200",
       sin: "bg-stone-100 text-stone-400 border-stone-200",
+      contar: "bg-sky-50 text-sky-700 border-sky-200 text-[10px]",
       oculto: "bg-red-50 text-red-600 border-red-200 text-[10px]"
     };
     tbody.innerHTML = lista.map(p => {
@@ -122,14 +124,14 @@
           </td>
           <td class="py-2 px-4 text-stone-500">${esc(categoria(p))}</td>
           <td class="py-2 px-4 text-center">
-            <span class="inline-block min-w-[3rem] px-2 py-1 rounded-lg border font-extrabold text-sm ${colores[e]}">${inv ? inv.stock : (e === "oculto" ? "Agotado" : "—")}</span>
+            <span class="inline-block min-w-[3rem] px-2 py-1 rounded-lg border font-extrabold text-sm ${colores[e]}">${e === "contar" ? "Por contar" : inv ? inv.stock : (e === "oculto" ? "Agotado" : "—")}</span>
           </td>
           <td class="py-2 px-4 text-center">
             ${inv ? `<input type="number" min="0" value="${inv.stock_minimo}" data-stock-minimo="${id}" class="w-14 border border-stone-200 rounded-lg p-1 text-center">` : `<span class="text-stone-300">—</span>`}
           </td>
           <td class="py-2 px-4">
             <div class="flex items-center gap-1">
-              <input type="number" min="0" placeholder="${inv ? "Hay…" : "Cantidad"}" data-stock-conteo="${id}" class="w-20 border border-stone-200 rounded-lg p-1.5 text-center">
+              <input type="number" min="0" placeholder="${inv ? "Hay…" : "Cantidad"}" title="${inv ? "Escribe cuántos hay" : "Escribe la cantidad, o déjalo vacío para activarlo y contarlo después"}" data-stock-conteo="${id}" class="w-20 border border-stone-200 rounded-lg p-1.5 text-center">
               <button type="button" data-stock-guardar="${id}" class="px-2 py-1.5 bg-pink-600 hover:bg-pink-700 text-white rounded-lg font-bold">${inv ? "Ajustar" : "Activar"}</button>
             </div>
           </td>
@@ -164,6 +166,7 @@
 
   async function guardarConteo(productoId) {
     const input = document.querySelector(`[data-stock-conteo="${CSS.escape(productoId)}"]`);
+    if (input.value.trim() === "" && !inventario[productoId]) { await activarSinConteo(productoId); return; }
     const valor = parseInt(input.value);
     if (isNaN(valor) || valor < 0) { input.focus(); return; }
     const actual = inventario[productoId] ? inventario[productoId].stock : 0;
@@ -191,6 +194,19 @@
     delete inventario[productoId];
     render();
     if (typeof fetchProducts === "function") fetchProducts().then(render);
+    return true;
+  }
+
+  // Activar el control sin poner cantidad: queda "Por contar" y NO se oculta de la tienda.
+  // Cuando se cuente (tú o tu empleada) el stock queda bien. Si estaba oculto, se vuelve a mostrar al tener stock.
+  async function activarSinConteo(productoId) {
+    if (!listo) { alert("Primero corre fase3_stock.sql en Supabase."); return false; }
+    const p = (products || []).find(x => String(x.id) === String(productoId));
+    const fila = { producto_id: productoId, stock: 0, stock_minimo: 3, agotado_auto: !!(p && p.disponible === false) };
+    const { error } = await sb.from("inventario").insert([fila]);
+    if (error) { alert("No se pudo activar: " + error.message); return false; }
+    inventario[productoId] = fila;
+    render();
     return true;
   }
 
