@@ -6,6 +6,40 @@
     });
   }
 
+  // La app instalada casi nunca se cierra del todo: al volver a ella, el celular
+  // muestra la misma página que ya tenía abierta, con el código viejo. Por eso,
+  // cuando el cliente vuelve a la app después de un rato, revisamos si index.html
+  // pide otra versión de app.js (el ?v=...) y, si cambió, recargamos.
+  // El carrito y los datos del cliente están en localStorage, así que no se pierden.
+  const scriptApp = document.querySelector('script[src^="app.js"]');
+  const versionActual = scriptApp ? scriptApp.getAttribute('src') : null;
+  let ocultaDesde = 0;
+  let revisando = false;
+
+  async function revisarVersionNueva() {
+    if (!versionActual || revisando) return;
+    revisando = true;
+    try {
+      const resp = await fetch('index.html', { cache: 'no-store' });
+      if (!resp.ok) return;
+      const html = await resp.text();
+      const m = html.match(/<script src="(app\.js[^"]*)"/);
+      if (m && m[1] !== versionActual) window.location.reload();
+    } catch (e) {
+      // Sin internet: seguimos con lo que hay.
+    } finally {
+      revisando = false;
+    }
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') {
+      ocultaDesde = Date.now();
+    } else if (ocultaDesde && Date.now() - ocultaDesde > 60 * 1000) {
+      revisarVersionNueva();
+    }
+  });
+
   const yaInstalada =
     window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
   if (yaInstalada) return;

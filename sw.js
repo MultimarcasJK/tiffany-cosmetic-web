@@ -4,8 +4,10 @@
 // se guardan aqui: siempre llegan frescos.
 //
 // Al cambiar archivos de la tienda NO hace falta tocar nada aqui.
+// Si cambias app.js, sube el ?v= de <script src="app.js?v=..."> en index.html:
+// asi la app instalada en los celulares se recarga sola con la version nueva.
 // Solo sube VERSION si agregas o quitas archivos de la lista PRECARGA.
-const VERSION = 'tiffany-v3';
+const VERSION = 'tiffany-v4';
 
 const PRECARGA = [
   './',
