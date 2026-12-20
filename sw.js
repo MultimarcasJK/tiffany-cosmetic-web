@@ -5,7 +5,7 @@
 //
 // Al cambiar archivos de la tienda NO hace falta tocar nada aqui.
 // Solo sube VERSION si agregas o quitas archivos de la lista PRECARGA.
-const VERSION = 'tiffany-v2';
+const VERSION = 'tiffany-v3';
 
 const PRECARGA = [
   './',
