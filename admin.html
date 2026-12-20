@@ -5,7 +5,15 @@
   <meta name="robots" content="noindex, nofollow">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Panel de Administración | Tiffany Cosmetic</title>
-  <link rel="icon" type="image/jpeg" href="logo.jpg">
+  <link rel="icon" type="image/png" href="iconos/sistema-192.png">
+  <!-- App instalable "Tiffany Sistema" (separada de la app de la tienda) -->
+  <link rel="manifest" href="manifest-sistema.json">
+  <meta name="theme-color" content="#430b1b">
+  <link rel="apple-touch-icon" href="iconos/sistema-apple.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Tiffany Sistema">
+  <meta name="application-name" content="Tiffany Sistema">
   <!-- Tailwind CSS CDN -->
   <script src="https://cdn.tailwindcss.com"></script>
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
@@ -49,6 +57,7 @@
           <div id="compartirMenu" class="hidden absolute right-0 mt-2 w-60 bg-white text-stone-700 rounded-xl shadow-xl border border-[#e9bfdf] py-1.5 z-50 text-sm">
             <button type="button" data-compartir="nativo" class="w-full text-left px-3 py-2 hover:bg-[#fdf3f8] flex items-center gap-2"><i data-lucide="share-2" class="w-4 h-4 text-[#ca305a]"></i>Compartir…</button>
             <button type="button" data-compartir="whatsapp" class="w-full text-left px-3 py-2 hover:bg-[#fdf3f8] flex items-center gap-2"><i data-lucide="message-circle" class="w-4 h-4 text-green-600"></i>Enviar por WhatsApp</button>
+            <button type="button" id="instalarSistemaBtn" class="w-full text-left px-3 py-2 hover:bg-[#fdf3f8] flex items-center gap-2 border-b border-stone-100"><i data-lucide="download" class="w-4 h-4 text-[#ca305a]"></i><span>Instalar app "Tiffany Sistema"</span></button>
             <button type="button" data-compartir="copiar" class="w-full text-left px-3 py-2 hover:bg-[#fdf3f8] flex items-center gap-2"><i data-lucide="copy" class="w-4 h-4 text-[#ca305a]"></i><span>Copiar enlace</span></button>
             <a href="index.html" target="_blank" rel="noopener" class="w-full text-left px-3 py-2 hover:bg-[#fdf3f8] flex items-center gap-2"><i data-lucide="external-link" class="w-4 h-4 text-[#ca305a]"></i>Abrir catálogo</a>
           </div>
@@ -1140,6 +1149,27 @@
   <script src="nomina-admin.js?v=20261214-13"></script>
   <script src="cierre-admin.js?v=20261215-2"></script>
   <script src="contabilidad-admin.js?v=20261214-13"></script>
+  <script>
+    // App instalable "Tiffany Sistema" en PC y celular
+    (function () {
+      if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+        window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+      }
+      let aviso = null;
+      window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); aviso = e; });
+      const instalada = () => window.matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+      document.addEventListener("click", async (e) => {
+        if (!e.target.closest("#instalarSistemaBtn")) return;
+        if (instalada()) { alert("Ya estás usando la app Tiffany Sistema."); return; }
+        if (aviso) { aviso.prompt(); await aviso.userChoice; aviso = null; return; }
+        const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+        alert(ios
+          ? "En iPhone: abre esta página en Safari, toca el botón Compartir (cuadrito con flecha) y elige \"Agregar a inicio\". Quedará como Tiffany Sistema."
+          : "En el navegador, abre el menú (⋮) y elige \"Instalar app\" o \"Agregar a pantalla de inicio\". Quedará como Tiffany Sistema.");
+      });
+      window.addEventListener("appinstalled", () => { aviso = null; });
+    })();
+  </script>
   <script src="usuarios-admin.js?v=20261215-2"></script>
   <script>
     const SUPABASE_CONFIG = {

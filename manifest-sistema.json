@@ -1,0 +1,18 @@
+{
+  "id": "./admin.html",
+  "name": "Tiffany Sistema",
+  "short_name": "Tiffany Sistema",
+  "description": "Sistema de gestión de Tiffany Cosmetic: pedidos, stock, cobros, caja y contabilidad.",
+  "lang": "es",
+  "start_url": "./admin.html",
+  "scope": "./admin",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f7daef",
+  "theme_color": "#430b1b",
+  "icons": [
+    { "src": "iconos/sistema-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "iconos/sistema-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "iconos/sistema-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

@@ -53,7 +53,7 @@ self.addEventListener('fetch', (event) => {
         return resp;
       })
       .catch(() =>
-        caches.match(req).then((guardado) => guardado || (req.mode === 'navigate' ? caches.match('./index.html') : undefined))
+        caches.match(req).then((guardado) => guardado || (req.mode === 'navigate' ? caches.match(new URL(req.url).pathname.includes('admin') ? './admin.html' : './index.html') : undefined))
       )
   );
 });
