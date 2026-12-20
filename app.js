@@ -152,11 +152,24 @@ async function loadProducts() {
   setupProductCategories();
 }
 
+// Normaliza texto para el buscador: quita tildes y diéresis (á→a, ñ→n, ü→u),
+// pasa a minúsculas, quita puntos y apóstrofos, cambia comas, guiones y demás signos por espacios
+// y junta los espacios repetidos. Así "mascara" encuentra "Máscara de Pestañas PROSA."
+function normalizarTexto(texto) {
+  return String(texto || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[.'’´`]/g, "")         // "e.l.f" → "elf", "L'Oréal" → "loreal"
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
 function setupProductCategories() {
   const cats = new Set(["Todos"]);
   state.products.forEach(p => {
     // Pre-indexación en memoria para búsqueda instantánea en 0.001s
-    p._searchIndex = `${p.title || ''} ${p.category || ''} ${(p.tags || []).join(' ')} ${p.vendor || ''}`.toLowerCase();
+    p._searchIndex = normalizarTexto(`${p.title || ''} ${p.category || ''} ${(p.tags || []).join(' ')} ${p.vendor || ''}`);
     if (p.category && p.category !== "Sin categoría") {
       cats.add(p.category);
     }
@@ -172,8 +185,8 @@ function setupEventListeners() {
   let searchDebounceTimer = null;
 
   searchInput.addEventListener("input", (e) => {
-    const val = e.target.value.trim().toLowerCase();
-    clearSearchBtn.classList.toggle("hidden", val.length === 0);
+    const val = normalizarTexto(e.target.value);
+    clearSearchBtn.classList.toggle("hidden", e.target.value.length === 0);
     
     clearTimeout(searchDebounceTimer);
     searchDebounceTimer = setTimeout(() => {
@@ -426,12 +439,12 @@ function applyFiltersAndRender() {
 
   // Filtro Búsqueda ultra rápido (usando pre-índice en memoria)
   if (state.searchQuery) {
-    const q = state.searchQuery;
+    // Cada palabra escrita debe aparecer en el producto, en cualquier orden:
+    // "labial rare" encuentra "Labial Rare Beauty 1:1".
+    const palabras = state.searchQuery.split(" ").filter(Boolean);
     list = list.filter(p => {
-      if (p._searchIndex) return p._searchIndex.includes(q);
-      const titleMatch = (p.title || "").toLowerCase().includes(q);
-      const catMatch = (p.category || "").toLowerCase().includes(q);
-      return titleMatch || catMatch;
+      const indice = p._searchIndex || normalizarTexto(`${p.title || ''} ${p.category || ''}`);
+      return palabras.every(palabra => indice.includes(palabra));
     });
   }
 
