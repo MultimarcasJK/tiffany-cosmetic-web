@@ -192,6 +192,8 @@ function setupEventListeners() {
     searchDebounceTimer = setTimeout(() => {
       state.searchQuery = val;
       applyFiltersAndRender();
+      // Con la portada oculta, subimos al inicio: los resultados quedan pegados al buscador
+      if (val) window.scrollTo({ top: 0, behavior: "auto" });
     }, 120);
   });
 
@@ -430,6 +432,13 @@ function renderCategories() {
 
 // Aplicar filtros, ordenamiento y renderizar lista de productos
 function applyFiltersAndRender() {
+  // Mientras se busca, se oculta la portada (banner y tabla de precios)
+  // para que los productos salgan justo debajo del buscador.
+  const buscando = !!state.searchQuery;
+  const hero = document.getElementById("heroSection");
+  if (hero) hero.style.display = buscando ? "none" : "";
+  const main = document.getElementById("catalogMain");
+  if (main) main.style.paddingTop = buscando ? "0.75rem" : "";
   let list = [...state.products];
 
   // Filtro Categoría
