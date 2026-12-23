@@ -1098,7 +1098,15 @@ ${itemsText}----------------------------------------
   const whatsappUrl = `https://wa.me/${CONFIG.whatsappNumber}?text=${encodedMessage}`;
 
   window.open(whatsappUrl, "_blank");
-  showToast("¡Pedido y datos enviados a WhatsApp con éxito!");
+
+  // El pedido ya salió a WhatsApp (y se guardó): vaciamos el carrito para que
+  // la próxima vez el cliente empiece de cero y no se mezclen pedidos viejos.
+  state.cart = [];
+  saveCartToStorage();
+  updateCartUI();
+  closeCart();
+
+  showToast("¡Pedido enviado a WhatsApp! Tu carrito quedó vacío para tu próxima compra.");
 }
 
 // Guardar / Cargar Carrito LocalStorage
