@@ -170,19 +170,64 @@
 
   // Si un pedido queda Pagado/Enviado/Entregado y no tiene pago registrado,
   // se registra el saldo como cobrado (para que no salga en "Por cobrar").
-  async function registrarSaldoComoPagado(o) {
+  async function registrarSaldoComoPagado(o, metodo = o.metodo_pago || "Efectivo") {
     const C = window.CobrosAdmin;
     if (!C || !C.estaListo() || !["pagado", "enviado", "entregado"].includes(o.estado_pedido)) return;
     const saldo = C.saldoDe(o);
     if (saldo <= 0.009) return;
-    const metodo = o.metodo_pago || "Efectivo";
     const fila = { pedido_id: o.id, monto: saldo, metodo, nota: "Registrado al marcar el pedido como " + o.estado_pedido };
     const K = window.CuentasAdmin;
     if (K && K.estaListo()) fila.cuenta_id = K.sugerir(metodo);
     const { error } = await sb.from("pagos").insert([fila]);
-    if (error) console.warn("No se pudo registrar el pago automático:", error.message);
+    if (error) alert("El pedido cambió de estado, pero no se pudo registrar el pago: " + error.message + "\n\nRegístralo desde Ver → Registrar pago.");
     await C.cargar();
     if (K) K.cargar();
+  }
+
+  // Ventana para elegir cómo pagó el cliente. Devuelve { metodo }, { debe: true }
+  // o null si se cerró sin elegir.
+  const FORMAS_PAGO = [
+    ["Efectivo", "💵 Efectivo"],
+    ["Transferencia Banco Pichincha", "🏦 Transferencia Banco Pichincha"],
+    ["DeUna", "📱 DeUna"],
+    ["Transferencia Banco Guayaquil", "🏦 Transferencia Banco Guayaquil"]
+  ];
+  function preguntarCobro(o, saldo, nuevo) {
+    return new Promise((resolve) => {
+      const estado = (ESTADOS.find(e => e.id === nuevo) || {}).nombre || nuevo;
+      const formas = [...FORMAS_PAGO];
+      // Si el pedido trae otra forma (Produbanco, Pacífico…), también se puede elegir
+      const delPedido = o.metodo_pago || "";
+      if (delPedido && !/efectivo|pichincha|deuna|guayaquil|contra/i.test(delPedido)) formas.push([delPedido, "🏦 " + delPedido]);
+      const capa = document.createElement("div");
+      capa.id = "cobroRapidoModal";
+      capa.className = "fixed inset-0 overflow-y-auto bg-stone-900/60 backdrop-blur-sm flex items-center justify-center p-4";
+      capa.style.zIndex = "70";
+      capa.innerHTML = `
+        <div role="dialog" aria-modal="true" aria-labelledby="cobroRapidoTitulo" class="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-5 space-y-3 text-sm">
+          <div>
+            <h3 id="cobroRapidoTitulo" class="text-base font-bold text-stone-900">¿Cómo pagó ${esc(o.nombre_cliente || "el cliente")}?</h3>
+            <p class="text-xs text-stone-500 mt-1">Pedido #${esc(corto(o.id))} · por cobrar <b class="text-stone-900">${dinero(saldo)}</b> · pasa a <b class="text-stone-900">${esc(estado)}</b></p>
+            ${delPedido ? `<p class="text-xs text-stone-500">Al pedir eligió: ${esc(delPedido)}</p>` : ""}
+          </div>
+          <div class="space-y-2">
+            ${formas.map(([valor, texto]) => `<button type="button" data-cobro-metodo="${esc(valor)}" class="w-full text-left px-4 py-3 rounded-xl border border-[#e9bfdf] bg-[#fdf3f8] hover:bg-pink-100 font-bold text-stone-900">${esc(texto)}</button>`).join("")}
+            <button type="button" data-cobro-debe class="w-full text-left px-4 py-3 rounded-xl border border-amber-200 bg-amber-50 hover:bg-amber-100 font-bold text-amber-900">⏳ Todavía no paga (queda debiendo)</button>
+          </div>
+          <button type="button" data-cobro-volver class="w-full py-2 text-stone-500 hover:text-stone-900 font-semibold">Volver sin cambiar nada</button>
+        </div>`;
+      const cerrar = (r) => { document.removeEventListener("keydown", tecla, true); capa.remove(); resolve(r); };
+      const tecla = (e) => { if (e.key === "Escape") { e.stopPropagation(); cerrar(null); } };
+      capa.addEventListener("click", (e) => {
+        const m = e.target.closest("[data-cobro-metodo]");
+        if (m) return cerrar({ metodo: m.dataset.cobroMetodo });
+        if (e.target.closest("[data-cobro-debe]")) return cerrar({ debe: true });
+        if (e.target === capa || e.target.closest("[data-cobro-volver]")) cerrar(null);
+      });
+      document.addEventListener("keydown", tecla, true);
+      document.body.appendChild(capa);
+      capa.querySelector("[data-cobro-metodo]").focus();
+    });
   }
 
   // ---------- acciones ----------
@@ -200,9 +245,13 @@
     }
     const C = window.CobrosAdmin;
     const saldo = C && C.estaListo() ? C.saldoDe(o) : 0;
-    let anotarPago = false;
+    let cobro = null; // { metodo } si ya pagó, { debe: true } si queda debiendo
     if (["pagado", "enviado", "entregado"].includes(nuevo) && saldo > 0.009) {
-      anotarPago = confirm(`Este pedido tiene un saldo de $${saldo.toFixed(2)} sin pago registrado.\n\n¿Lo anoto como cobrado (${o.metodo_pago || "Efectivo"})?\n\nAceptar = sí, ya me pagó · Cancelar = no, todavía me debe`);
+      cobro = await preguntarCobro(o, saldo, nuevo);
+      if (!cobro) { // cerró la ventana: no se cambia nada
+        if (selectEl) selectEl.value = anterior;
+        return;
+      }
     }
     const { error } = await sb.from("pedidos").update({ estado_pedido: nuevo }).eq("id", o.id);
     if (error) {
@@ -211,7 +260,7 @@
       return;
     }
     o.estado_pedido = nuevo;
-    if (anotarPago) await registrarSaldoComoPagado(o);
+    if (cobro && cobro.metodo) await registrarSaldoComoPagado(o, cobro.metodo);
     renderTodo();
     refrescarStock();
     if (!document.getElementById("orderDetailModal").classList.contains("hidden")) abrirDetalle(o.id);
