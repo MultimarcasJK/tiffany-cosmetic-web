@@ -259,17 +259,14 @@
         </div>
         <label class="block space-y-1"><span class="font-semibold text-stone-700">Nota</span>
           <input name="nota" placeholder="Ej.: proveedor, factura, motivo…" class="w-full border border-stone-200 rounded-lg p-2"></label>
-        <label class="block space-y-1" data-solo-ingreso><span class="font-semibold text-stone-700">Foto de la factura ${esAdmin() ? '<span class="font-normal text-stone-400">(opcional)</span>' : "*"}</span>
-          <input name="foto" type="file" accept="image/*" capture="environment" ${esAdmin() ? "" : "required"} class="w-full border border-stone-200 rounded-lg p-2 bg-white">
+        <label class="block space-y-1" data-solo-ingreso><span class="font-semibold text-stone-700">Foto de la factura <span class="font-normal text-stone-400">${esAdmin() ? "(opcional)" : "(si la tienes)"}</span></span>
+          <input name="foto" type="file" accept="image/*" capture="environment" class="w-full border border-stone-200 rounded-lg p-2 bg-white">
           <span class="text-[10px] text-stone-500">${esAdmin() ? "Queda guardada en privado con el ingreso." : "El administrador la revisa después."}</span></label>
         <div class="flex justify-end"><button type="submit" class="px-4 py-2 bg-pink-600 hover:bg-pink-700 text-white rounded-lg font-bold">Guardar</button></div>
       </form>`;
     const formIng = document.getElementById("stockIngresoForm");
     formIng.querySelector("[name=tipo]").addEventListener("change", (e) => {
-      const caja = formIng.querySelector("[data-solo-ingreso]"), foto = formIng.querySelector("[name=foto]");
-      const ingreso = e.target.value === "ingreso";
-      caja.classList.toggle("hidden", !ingreso);
-      foto.required = ingreso && !esAdmin();
+      formIng.querySelector("[data-solo-ingreso]").classList.toggle("hidden", e.target.value !== "ingreso");
     });
     formIng.addEventListener("submit", async (ev) => {
       ev.preventDefault();
@@ -280,6 +277,7 @@
       const btn = ev.target.querySelector("[type=submit]");
       let extra = null;
       const archivo = f.get("foto");
+      if (!salida && !esAdmin() && !(archivo && archivo.size) && !confirm("Este ingreso no tiene foto de la factura. El administrador lo verá marcado como \"Sin foto de factura\".\n\n¿Guardarlo así?")) return;
       if (!salida && archivo && archivo.size) {
         btn.disabled = true; btn.textContent = "Subiendo foto…";
         const ruta = await subirFactura(archivo, productoId);
