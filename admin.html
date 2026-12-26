@@ -95,7 +95,7 @@
         <button data-modulo="Cuentas" id="tabCuentasBtn" class="menu-item"><i data-lucide="landmark" class="w-4 h-4"></i><span>Cuentas</span></button>
         <button data-modulo="Cierre" id="tabCierreBtn" class="menu-item"><i data-lucide="calendar-clock" class="w-4 h-4 shrink-0"></i><span>Apertura y cierre</span><span id="cierreBadge" class="hidden"></span></button>
         <button data-modulo="Gastos" id="tabGastosBtn" class="menu-item"><i data-lucide="receipt" class="w-4 h-4"></i><span>Gastos</span></button>
-        <button data-modulo="Nomina" id="tabNominaBtn" class="menu-item"><i data-lucide="briefcase-business" class="w-4 h-4"></i><span>Nómina y servicios</span><span id="nominaBadge" class="hidden ml-auto text-[10px] font-bold bg-red-500 text-white rounded-full px-1.5"></span></button>
+        <button data-modulo="Nomina" id="tabNominaBtn" class="menu-item"><i data-lucide="briefcase-business" class="w-4 h-4"></i><span id="nominaMenuTexto">Nómina y servicios</span><span id="nominaBadge" class="hidden ml-auto text-[10px] font-bold bg-red-500 text-white rounded-full px-1.5"></span></button>
         <button data-modulo="Reportes" id="tabReportesBtn" class="menu-item"><i data-lucide="line-chart" class="w-4 h-4"></i><span>Ventas y reportes</span></button>
         <button data-modulo="Conta" id="tabContaBtn" class="menu-item"><i data-lucide="scale" class="w-4 h-4"></i><span>Balance y libro</span></button>
         <div data-menu-titulo class="hidden lg:block px-3 pt-4 pb-1 text-[10px] font-bold tracking-widest text-pink-200/60">EQUIPO</div>
@@ -415,8 +415,8 @@
         <div class="flex items-center gap-3">
           <div class="w-11 h-11 rounded-2xl bg-[#fdf3f8] border border-[#e9bfdf] text-[#ca305a] flex items-center justify-center shrink-0"><i data-lucide="briefcase-business" class="w-5 h-5"></i></div>
           <div>
-            <h2 class="text-base font-bold text-stone-900">Nómina y gastos de servicios</h2>
-            <p class="text-xs text-stone-500">Tu personal, sueldos, adelantos y gastos fijos. Cada pago se guarda como gasto y sale de la cuenta que elijas.</p>
+            <h2 id="nominaTitulo" class="text-base font-bold text-stone-900">Nómina y gastos de servicios</h2>
+            <p id="nominaSubtitulo" class="text-xs text-stone-500">Tu personal, sueldos, adelantos y gastos fijos. Cada pago se guarda como gasto y sale de la cuenta que elijas.</p>
           </div>
         </div>
         <div class="flex flex-wrap items-center gap-2 border-t border-stone-100 pt-3">
@@ -1179,7 +1179,7 @@
   <script src="reportes-admin.js?v=20261215-2"></script>
   <script src="cuentas-admin.js?v=20261226-1"></script>
   <script src="compras-admin.js?v=20261226-2"></script>
-  <script src="nomina-admin.js?v=20261214-13"></script>
+  <script src="nomina-admin.js?v=20261226-1"></script>
   <script src="cierre-admin.js?v=20261215-2"></script>
   <script src="contabilidad-admin.js?v=20261226-1"></script>
   <script>
@@ -1203,7 +1203,7 @@
       window.addEventListener("appinstalled", () => { aviso = null; });
     })();
   </script>
-  <script src="usuarios-admin.js?v=20261226-2"></script>
+  <script src="usuarios-admin.js?v=20261226-3"></script>
   <script>
     const SUPABASE_CONFIG = {
       url: "https://hwwawmzorjlijnswwnpl.supabase.co",

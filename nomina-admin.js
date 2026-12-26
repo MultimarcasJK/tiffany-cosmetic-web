@@ -27,11 +27,16 @@
   const K = () => (window.CuentasAdmin && window.CuentasAdmin.estaListo() ? window.CuentasAdmin : null);
   const empPorId = (id) => empleados.find(e => String(e.id) === String(id));
 
+  // Empleada con "Solo gastos de servicios": no ve personal ni sueldos.
+  // (La seguridad real está en Supabase: fase10 y fase12.)
+  const soloServicios = () => !!window.puedeHacer && !window.puedeHacer("nomina", "usar") && window.puedeHacer("nomina", "servicios");
+  const puedeBorrar = () => !window.esAdministrador || window.esAdministrador();
+
   async function cargar() {
     if (typeof sb === "undefined" || !sb) return;
     const [e, l, s, g] = await Promise.all([
-      sb.from("empleados").select("*").order("nombre", { ascending: true }),
-      sb.from("liquidaciones").select("*").order("fecha", { ascending: false }),
+      soloServicios() ? { data: [] } : sb.from("empleados").select("*").order("nombre", { ascending: true }),
+      soloServicios() ? { data: [] } : sb.from("liquidaciones").select("*").order("fecha", { ascending: false }),
       sb.from("servicios").select("*").order("nombre", { ascending: true }),
       sb.from("gastos").select("*").order("fecha", { ascending: false })
     ]);
@@ -58,8 +63,17 @@
   function render() {
     const cont = document.getElementById("nominaContenido");
     if (!cont) return;
+    const solo = soloServicios();
+    if (solo) pestana = "servicios";
+    const poner = (id, normal, corto) => { const el = document.getElementById(id); if (el) el.textContent = solo ? corto : normal; };
+    poner("nominaMenuTexto", "Nómina y servicios", "Gastos de servicios");
+    poner("nominaTitulo", "Nómina y gastos de servicios", "Gastos de servicios");
+    poner("nominaSubtitulo", "Tu personal, sueldos, adelantos y gastos fijos. Cada pago se guarda como gasto y sale de la cuenta que elijas.",
+      "Luz, agua, internet, arriendo y otros gastos fijos. Cada pago se guarda como gasto y sale de la cuenta que elijas.");
     const activos = empleados.filter(e => e.activo !== false);
-    const tabs = [["personal", "1. Directorio de personal", empleados.length, "users"], ["liquidaciones", "2. Liquidaciones y sueldos", liquidaciones.length, "hand-coins"], ["servicios", "3. Gastos de servicios", servicios.length, "plug-zap"]];
+    const tabs = [["personal", "1. Directorio de personal", empleados.length, "users"], ["liquidaciones", "2. Liquidaciones y sueldos", liquidaciones.length, "hand-coins"], ["servicios", "3. Gastos de servicios", servicios.length, "plug-zap"]]
+      .filter(([v]) => !solo || v === "servicios")
+      .map(t => solo ? [t[0], "Gastos de servicios", t[2], t[3]] : t);
     document.getElementById("nominaTabs").innerHTML = tabs.map(([v, t, n, ic]) => `
       <button type="button" data-nom-tab="${v}" class="px-3 py-2.5 rounded-xl font-bold text-xs flex items-center gap-2 transition ${pestana === v ? "bg-[#ca305a] text-white shadow-md shadow-pink-600/30" : "bg-[#fdf3f8] text-[#8e1f3d] hover:bg-pink-100 border border-[#e9bfdf]"}">
         <i data-lucide="${ic}" class="w-4 h-4"></i><span>${t} (${n})</span></button>`).join("");
@@ -223,7 +237,7 @@
           <div class="flex items-center gap-1.5 pt-1">
             ${inactivo ? "" : `<button type="button" data-nom-pagar-serv="${esc(s.id)}" class="flex-1 py-1.5 ${x.estado === "pagado" ? "bg-[#fdf3f8] text-[#8e1f3d] border border-[#e9bfdf]" : "bg-pink-600 hover:bg-pink-700 text-white"} rounded-lg font-bold">${x.estado === "pagado" ? "Pagar otra vez" : "$ Pagar"}</button>`}
             ${btnIcono("data-nom-editar-serv", s.id, "pencil", "Editar")}
-            ${btnIcono("data-nom-borrar-serv", s.id, "trash-2", "Eliminar", "text-red-500 hover:text-red-700 hover:bg-red-50")}
+            ${puedeBorrar() ? btnIcono("data-nom-borrar-serv", s.id, "trash-2", "Eliminar", "text-red-500 hover:text-red-700 hover:bg-red-50") : ""}
           </div>
         </div>`;
     };
