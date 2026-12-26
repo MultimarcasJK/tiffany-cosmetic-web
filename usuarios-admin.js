@@ -33,6 +33,7 @@
     Cobros: () => puede("cobros", "ver"),
     Products: () => puede("productos", "editar"),
     Catalogos: () => puede("productos", "editar"),
+    Compras: () => esAdmin(),
     Cuentas: () => puede("cuentas", "usar"),
     Cierre: () => puede("cierre", "usar"),
     Gastos: () => puede("gastos", "usar"),

@@ -81,6 +81,7 @@
     movs.forEach(x => {
       const dia = diaDe(x.fecha), hora = horaReg(x, x.fecha), ref = "", ajuste = /^Ajuste de (apertura|cierre)/.test(x.descripcion || "");
       if (x.tipo === "ingreso") out.push({ dia, hora, ref, op: ajuste ? "Ajuste" : "Depósito", ajuste, cuenta: x.cuenta_id, monto: r2(x.monto), clase: "ingreso", concepto: "Depósito / ingreso", detalle: x.descripcion || "", mov: x.id, orden: x.id });
+      else if (x.tipo === "retiro" && x.compra_id != null) out.push({ dia, hora, ref: `Compra #${x.compra_id}`, op: "Compra a proveedor", cuenta: x.cuenta_id, monto: -r2(x.monto), clase: "retiro", concepto: "Compra a proveedor", detalle: x.descripcion || "", compra: x.compra_id, orden: x.id });
       else if (x.tipo === "retiro") out.push({ dia, hora, ref, op: ajuste ? "Ajuste" : "Retiro", ajuste, cuenta: x.cuenta_id, monto: -r2(x.monto), clase: "retiro", concepto: "Retiro / salida", detalle: x.descripcion || "", mov: x.id, orden: x.id });
       else if (x.tipo === "transferencia") {
         out.push({ dia, hora, ref, op: "Transferencia enviada", cuenta: x.cuenta_id, monto: -r2(x.monto), clase: "transf", concepto: `Transferencia a ${nombreDe(x.cuenta_destino_id)}`, detalle: x.descripcion || "", mov: x.id, orden: x.id });
@@ -305,6 +306,10 @@
   async function borrarCuenta(id) {
     const c = cuentaPorId(id);
     if (!c) return;
+    if (movs.some(m => m.compra_id != null && String(m.cuenta_id) === String(c.id))) {
+      alert(`No se puede eliminar "${c.nombre}" porque de ahí salieron pagos de compras a proveedores.\n\nSi ya no la usas, desmarca "Cuenta activa" para archivarla.`);
+      return;
+    }
     if (!confirm(`¿Eliminar la cuenta "${c.nombre}"?\n\nSe borran sus depósitos, retiros y transferencias. Los cobros y gastos NO se borran, solo quedan sin cuenta.\nSi solo ya no la usas, mejor desmarca "Cuenta activa".`)) return;
     const { error } = await sb.from("cuentas").delete().eq("id", c.id);
     if (error) { alert("No se pudo eliminar: " + error.message); return; }
