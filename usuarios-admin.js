@@ -18,7 +18,7 @@
     { k: "gastos",    n: "Gastos",               a: [["usar", "Ver y registrar gastos"]] },
     { k: "compras",   n: "Compras a proveedores", a: [["ver", "Ver compras y costos"], ["registrar", "Registrar compras y pagos"]] },
     { k: "cuentas",   n: "Cuentas",              a: [["usar", "Ver saldos y mover dinero"]] },
-    { k: "nomina",    n: "Nómina y servicios",   a: [["usar", "Acceso completo"]] },
+    { k: "nomina",    n: "Nómina y servicios",   a: [["servicios", "Solo gastos de servicios"], ["usar", "Acceso completo (con personal y sueldos)"]] },
     { k: "reportes",  n: "Ventas y reportes",    a: [["ver", "Ver ganancias, reportes y panel"]] },
     { k: "balance",   n: "Balance y libro",      a: [["ver", "Acceso completo"]] }
   ];
@@ -38,7 +38,7 @@
     Cuentas: () => puede("cuentas", "usar"),
     Cierre: () => puede("cierre", "usar"),
     Gastos: () => puede("gastos", "usar"),
-    Nomina: () => puede("nomina", "usar"),
+    Nomina: () => puede("nomina", "usar") || puede("nomina", "servicios"),
     Reportes: () => puede("reportes", "ver") || puede("costos", "ver"),
     Conta: () => puede("balance", "ver"),
     Usuarios: () => esAdmin()
@@ -152,6 +152,7 @@
     const activo = document.querySelector("[data-modulo].activo");
     if (activo && !moduloPermitido(activo.dataset.modulo) && window.mostrarModulo) window.mostrarModulo(primerModulo());
     if (window.ReportesAdmin && window.ReportesAdmin.render) window.ReportesAdmin.render();
+    if (window.NominaAdmin) window.NominaAdmin.render();
   }
 
   // ---------------------------------------------------------------------
