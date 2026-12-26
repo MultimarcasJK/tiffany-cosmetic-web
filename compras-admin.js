@@ -15,6 +15,16 @@
   const fCorta = (s) => deIso(s).toLocaleDateString("es-EC", { day: "numeric", month: "short", year: "numeric" });
   const plano = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : "10000000-1000-4000-8000-100000000000".replace(/[018]/g, c => (+c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> +c / 4).toString(16)));
+  // Los decimales se pueden escribir con coma o con punto: 2,50 = 2.50 (y 1.234,50 = 1234.50)
+  const limpiarDecimal = (v) => String(v).replace(/,/g, ".").replace(/[^\d.]/g, "").replace(/\.(?=.*\.)/g, "");
+  function normalizarDecimal(el) {
+    const limpio = limpiarDecimal(el.value);
+    if (limpio === el.value) return;
+    const desdeFinal = el.value.length - el.selectionStart;
+    el.value = limpio;
+    const pos = Math.max(0, limpio.length - desdeFinal);
+    el.setSelectionRange(pos, pos);
+  }
   const inp = "w-full border border-stone-200 rounded-lg p-2.5 bg-white";
 
   let compras = [], proveedores = [];
@@ -182,8 +192,8 @@
         </div>
         <div class="grid grid-cols-3 gap-2">
           <label class="space-y-1"><span class="text-stone-500">Unidades</span><input data-ci-campo="cantidad" type="number" inputmode="numeric" min="1" step="1" value="${esc(it.cantidad)}" class="${inp} text-center font-bold"></label>
-          <label class="space-y-1"><span class="text-stone-500">Costo c/u</span><input data-ci-campo="unit" type="number" inputmode="decimal" min="0" step="any" value="${esc(it.unit)}" placeholder="0.00" class="${inp} text-right"></label>
-          <label class="space-y-1"><span class="text-stone-500">Costo total</span><input data-ci-campo="total" type="number" inputmode="decimal" min="0" step="any" value="${esc(it.total)}" placeholder="0.00" class="${inp} text-right"></label>
+          <label class="space-y-1"><span class="text-stone-500">Costo c/u</span><input data-ci-campo="unit" data-decimal type="text" inputmode="decimal" autocomplete="off" value="${esc(it.unit)}" placeholder="0.00" class="${inp} text-right"></label>
+          <label class="space-y-1"><span class="text-stone-500">Costo total</span><input data-ci-campo="total" data-decimal type="text" inputmode="decimal" autocomplete="off" value="${esc(it.total)}" placeholder="0.00" class="${inp} text-right"></label>
         </div>
         <div data-ci-efecto class="text-[11px] text-stone-500">${htmlEfecto(it)}</div>
       </div>`;
@@ -216,7 +226,7 @@
           <div class="flex bg-stone-100 rounded-xl p-1 gap-1">${opcion("todo", "Todo")}${opcion("parte", "Una parte")}${opcion("nada", "Lo debo")}</div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3" data-compra-pago>
             <label class="space-y-1" data-pago-cuenta><span class="font-semibold text-stone-700">¿De qué cuenta salió el dinero? *</span><select data-cb="cuenta" class="${inp}">${cuentas ? cuentas.opcionesHtml(b.cuenta, "Elegir cuenta…") : `<option value="">Primero crea una cuenta en Cuentas</option>`}</select></label>
-            <label class="space-y-1" data-pago-monto><span class="font-semibold text-stone-700">¿Cuánto pagaste? *</span><input data-cb="monto" type="number" inputmode="decimal" min="0" step="0.01" value="${esc(b.monto)}" placeholder="0.00" class="${inp} text-right font-bold"></label>
+            <label class="space-y-1" data-pago-monto><span class="font-semibold text-stone-700">¿Cuánto pagaste? *</span><input data-cb="monto" data-decimal type="text" inputmode="decimal" autocomplete="off" value="${esc(b.monto)}" placeholder="0.00" class="${inp} text-right font-bold"></label>
           </div>
           <p data-pago-debe class="font-semibold text-amber-800"></p>`)}
         <details class="bg-white rounded-2xl border border-[#e9bfdf] shadow-sm p-4" ${b.factura || b.nota || !esAdmin() ? "open" : ""}>
@@ -315,7 +325,7 @@
     for (const it of b.items) {
       const caja = `[data-ci="${CSS.escape(String(it.id))}"]`, n = nombreProd(producto(it.id));
       if (!/^\d+$/.test(String(it.cantidad).trim()) || !(parseInt(it.cantidad) > 0)) return ir(`${caja} [data-ci-campo="cantidad"]`, `¿Cuántas unidades de "${n}" compraste?`);
-      if (it.total === "" || !(parseFloat(it.total) >= 0)) return ir(`${caja} [data-ci-campo="unit"]`, `¿Cuánto te costó "${n}"?`);
+      if (it.total === "" || it.total === "." || !(parseFloat(it.total) >= 0)) return ir(`${caja} [data-ci-campo="unit"]`, `¿Cuánto te costó "${n}"?`);
     }
     if (!(total > 0)) return alert("El total de la compra debe ser mayor a $0.");
     const pago = b.pago === "todo" ? total : b.pago === "parte" ? r2(b.monto) : 0;
@@ -402,7 +412,7 @@
           <div class="font-bold text-amber-900">Anotar un pago (debes ${dinero(d)})</div>
           <div class="grid grid-cols-2 gap-2">
             <select name="cuenta" required class="${inp} col-span-2">${cuentas ? cuentas.opcionesHtml("", "¿De qué cuenta sale?") : `<option value="">Primero crea una cuenta</option>`}</select>
-            <input name="monto" type="number" inputmode="decimal" step="0.01" min="0.01" max="${d.toFixed(2)}" required value="${d.toFixed(2)}" class="${inp} text-right font-bold">
+            <input name="monto" data-decimal data-max="${d.toFixed(2)}" type="text" inputmode="decimal" autocomplete="off" required value="${d.toFixed(2)}" class="${inp} text-right font-bold">
             <input name="fecha" type="date" required max="${iso(new Date())}" value="${iso(new Date())}" class="${inp}">
           </div>
           <button type="submit" class="w-full py-2.5 bg-pink-600 hover:bg-pink-700 text-white rounded-lg font-bold">Guardar pago</button>
@@ -425,8 +435,10 @@
   async function pagar(form) {
     const f = new FormData(form), btn = form.querySelector("[type=submit]");
     if (btn.disabled) return;
+    const monto = r2(f.get("monto")), max = parseFloat(form.elements.monto.dataset.max);
+    if (!(monto > 0 && monto <= max)) { alert(`Escribe cuánto pagaste (hasta ${dinero(max)}).`); form.elements.monto.focus(); return; }
     btn.disabled = true;
-    const { error } = await sb.rpc("pagar_compra", { p_compra_id: Number(form.dataset.id), p_cuenta_id: Number(f.get("cuenta")), p_monto: r2(f.get("monto")), p_fecha: f.get("fecha") });
+    const { error } = await sb.rpc("pagar_compra", { p_compra_id: Number(form.dataset.id), p_cuenta_id: Number(f.get("cuenta")), p_monto: monto, p_fecha: f.get("fecha") });
     btn.disabled = false;
     if (error) { alert("No se pudo guardar el pago: " + error.message); return; }
     await refrescar();
@@ -481,6 +493,7 @@
     });
     sec.addEventListener("input", (e) => {
       const t = e.target;
+      if (t.matches("[data-decimal]")) normalizarDecimal(t);
       if (t.id === "comprasBuscar") { filtro.texto = t.value; renderFilas(); return; }
       if (t.id === "compraBuscarProd") { buscarProductos(t.value); return; }
       if (t.dataset.ciCampo) { editarItem(t.closest("[data-ci]"), t.dataset.ciCampo, t.value); return; }
@@ -499,6 +512,7 @@
     });
     sec.addEventListener("submit", (e) => { e.preventDefault(); if (e.target.id === "compraForm") guardar(); });
     const modal = document.getElementById("compraModal");
+    modal.addEventListener("input", (e) => { if (e.target.matches("[data-decimal]")) normalizarDecimal(e.target); });
     modal.addEventListener("submit", (e) => { e.preventDefault(); if (e.target.id === "compraPagoForm") pagar(e.target); });
     modal.addEventListener("click", (e) => {
       let b;
