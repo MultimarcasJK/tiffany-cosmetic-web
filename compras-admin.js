@@ -30,6 +30,11 @@
   const costoDe = (id) => (window.ReportesAdmin ? window.ReportesAdmin.getCosto(id) : undefined);
   const K = () => (window.CuentasAdmin && window.CuentasAdmin.estaListo() ? window.CuentasAdmin : null);
 
+  // Permisos: la empleada registra y paga; anular es solo del administrador
+  const esAdmin = () => !window.esAdministrador || window.esAdministrador();
+  const permiso = (m, a) => !window.puedeHacer || window.puedeHacer(m, a);
+  const registra = () => permiso("compras", "registrar");
+
   // ---------- datos ----------
   async function cargar() {
     if (typeof sb === "undefined" || !sb) return;
@@ -65,6 +70,7 @@
     const cont = document.getElementById("comprasContenido");
     if (!cont) return;
     document.getElementById("compraNuevaBtn").parentElement.classList.toggle("hidden", vista === "form");
+    document.getElementById("compraNuevaBtn").classList.toggle("hidden", !registra());
     if (vista === "form") renderForm(cont); else renderLista(cont);
     if (window.lucide) window.lucide.createIcons();
   }
@@ -86,7 +92,7 @@
     const k = (t, v, d, cl = "") => `<div class="kpi"><div class="kpi-titulo">${t}</div><div class="kpi-valor ${cl}">${v}</div><div class="text-[11px] text-stone-500 mt-1">${d}</div></div>`;
     const totalDeuda = r2(deuda.reduce((a, x) => a + x.debe, 0));
     cont.innerHTML = `
-      ${borrador && borrador.items.length ? `<button type="button" data-compra-seguir class="w-full text-left bg-amber-50 border border-amber-200 rounded-2xl p-3 text-xs font-bold text-amber-900">📝 Tienes una compra a medias (${borrador.items.length} producto${borrador.items.length === 1 ? "" : "s"}). Toca aquí para seguir.</button>` : ""}
+      ${registra() && borrador && borrador.items.length ? `<button type="button" data-compra-seguir class="w-full text-left bg-amber-50 border border-amber-200 rounded-2xl p-3 text-xs font-bold text-amber-900">📝 Tienes una compra a medias (${borrador.items.length} producto${borrador.items.length === 1 ? "" : "s"}). Toca aquí para seguir.</button>` : ""}
       <div class="grid grid-cols-2 gap-3">
         ${k("Compraste este mes", dinero(delMes.reduce((a, c) => a + (parseFloat(c.total) || 0), 0)), `${delMes.length} compra${delMes.length === 1 ? "" : "s"}`, "text-[#ca305a]")}
         ${k("Debes a proveedores", dinero(totalDeuda), deuda.length ? `${deuda.length} compra${deuda.length === 1 ? "" : "s"} por pagar` : "estás al día", totalDeuda ? "text-red-600" : "text-emerald-700")}
@@ -213,11 +219,11 @@
             <label class="space-y-1" data-pago-monto><span class="font-semibold text-stone-700">¿Cuánto pagaste? *</span><input data-cb="monto" type="number" inputmode="decimal" min="0" step="0.01" value="${esc(b.monto)}" placeholder="0.00" class="${inp} text-right font-bold"></label>
           </div>
           <p data-pago-debe class="font-semibold text-amber-800"></p>`)}
-        <details class="bg-white rounded-2xl border border-[#e9bfdf] shadow-sm p-4" ${b.factura || b.nota ? "open" : ""}>
-          <summary class="font-bold text-[#8e1f3d] cursor-pointer">Factura y nota (opcional)</summary>
+        <details class="bg-white rounded-2xl border border-[#e9bfdf] shadow-sm p-4" ${b.factura || b.nota || !esAdmin() ? "open" : ""}>
+          <summary class="font-bold text-[#8e1f3d] cursor-pointer">${esAdmin() ? "Factura y nota (opcional)" : "Factura y nota"}</summary>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3">
             <label class="space-y-1"><span class="font-semibold text-stone-700">N° de factura</span><input data-cb="factura" value="${esc(b.factura)}" class="${inp}"></label>
-            <label class="space-y-1"><span class="font-semibold text-stone-700">Foto de la factura</span><input id="compraFoto" type="file" accept="image/*" class="${inp}"></label>
+            <label class="space-y-1"><span class="font-semibold text-stone-700">Foto de la factura${esAdmin() ? "" : " *"}</span><input id="compraFoto" type="file" accept="image/*" class="${inp}"></label>
             <label class="space-y-1 sm:col-span-2"><span class="font-semibold text-stone-700">Nota</span><input data-cb="nota" value="${esc(b.nota)}" class="${inp}"></label>
           </div>
         </details>
@@ -316,12 +322,15 @@
     if (b.pago === "parte" && !(pago > 0 && pago <= total)) return ir('[data-cb="monto"]', `Escribe cuánto pagaste (hasta ${dinero(total)}).`);
     if (pago > 0 && !b.cuenta) return ir('[data-cb="cuenta"]', "Elige de qué cuenta salió el dinero.");
 
+    if (!esAdmin() && !foto) return ir("#compraFoto", "Agrega la foto de la factura. El administrador la revisa después.");
+
     const btn = document.querySelector("#compraForm [type=submit]");
     guardando = true; btn.disabled = true; btn.textContent = "Guardando…";
     try {
       let ruta = null;
       if (foto) {
         const r = await subirFoto(foto);
+        if (r.error && !esAdmin()) { alert(`No se pudo subir la foto (${r.error.message}).\n\nLo que escribiste sigue aquí. Inténtalo otra vez.`); return; }
         if (r.error && !confirm(`No se pudo subir la foto (${r.error.message}).\n\n¿Guardar la compra sin la foto?`)) return;
         ruta = r.ruta || null;
       }
@@ -362,6 +371,7 @@
 
   // Productos ocultos a mano que ahora sí tienen unidades
   async function ofrecerMostrar(ids) {
+    if (!permiso("productos", "editar")) return;
     const ocultos = ids.map(producto).filter(p => p && p.disponible === false && stockDe(p.id) > 0);
     if (!ocultos.length || !confirm(`Están ocultos en la tienda y ahora tienen stock:\n\n${ocultos.map(p => "• " + nombreProd(p)).join("\n")}\n\n¿Mostrarlos otra vez a los clientes?`)) return;
     const { error } = await sb.from("productos").update({ disponible: true }).in("id", ocultos.map(p => p.id));
@@ -378,7 +388,7 @@
     const d = debe(c), cuentas = K();
     document.getElementById("compraModalTitulo").textContent = `Compra #${c.id} · ${proveedorDe(c)}`;
     document.getElementById("compraModalBody").innerHTML = `
-      <div class="flex items-center justify-between gap-2"><div class="text-stone-500">${fCorta(c.fecha)}${c.factura ? ` · Factura ${esc(c.factura)}` : ""}</div>${etiqueta(c)}</div>
+      <div class="flex items-center justify-between gap-2"><div class="text-stone-500">${fCorta(c.fecha)}${c.factura ? ` · Factura ${esc(c.factura)}` : ""}${c.creado_por ? ` · Anotó: ${esc(c.creado_por)}` : ""}</div>${etiqueta(c)}</div>
       ${c.nota ? `<p class="bg-[#fdf3f8] rounded-lg p-2 text-stone-700">${esc(c.nota)}</p>` : ""}
       <div class="border border-stone-100 rounded-xl divide-y divide-stone-100">
         ${(c.compra_items || []).map(i => `
@@ -387,7 +397,7 @@
       </div>
       ${c.sumo_stock ? "" : `<p class="text-[11px] text-stone-500">Esta compra no sumó unidades al stock (ya estaban ingresadas).</p>`}
       ${pagos(c).length ? `<div><div class="font-bold text-stone-900 mb-1">Pagos</div>${pagos(c).map(m => `<div class="flex justify-between py-1"><span class="text-stone-600">${fCorta(m.fecha)} · ${esc(cuentas ? cuentas.nombreDe(m.cuenta_id) : "")}</span><b class="text-red-600">−${dinero(m.monto)}</b></div>`).join("")}</div>` : ""}
-      ${d > 0 ? `
+      ${d > 0 && registra() ? `
         <form id="compraPagoForm" data-id="${esc(c.id)}" class="bg-amber-50 border border-amber-200 rounded-xl p-3 space-y-2">
           <div class="font-bold text-amber-900">Anotar un pago (debes ${dinero(d)})</div>
           <div class="grid grid-cols-2 gap-2">
@@ -399,8 +409,8 @@
         </form>` : ""}
       ${c.foto_factura ? `<a id="compraFotoVer" target="_blank" rel="noopener" class="block text-center py-2 rounded-lg border border-[#e9bfdf] text-[#8e1f3d] font-bold">Cargando foto de la factura…</a>` : ""}
       <div class="flex justify-between gap-2 pt-3 border-t border-stone-100">
-        ${c.estado === "activa" ? `<button type="button" data-compra-anular="${esc(c.id)}" class="px-3 py-2 text-red-600 hover:bg-red-50 rounded-lg font-bold">Anular compra</button>` : "<span></span>"}
-        <button type="button" data-compra-repetir="${esc(c.id)}" class="px-3 py-2 bg-stone-100 hover:bg-stone-200 rounded-lg font-bold">Repetir compra</button>
+        ${c.estado === "activa" && esAdmin() ? `<button type="button" data-compra-anular="${esc(c.id)}" class="px-3 py-2 text-red-600 hover:bg-red-50 rounded-lg font-bold">Anular compra</button>` : "<span></span>"}
+        ${registra() ? `<button type="button" data-compra-repetir="${esc(c.id)}" class="px-3 py-2 bg-stone-100 hover:bg-stone-200 rounded-lg font-bold">Repetir compra</button>` : ""}
       </div>`;
     document.getElementById("compraModal").classList.remove("hidden");
     if (window.lucide) window.lucide.createIcons();
@@ -447,7 +457,8 @@
   // ---------- eventos ----------
   function setup() {
     const sec = document.getElementById("sectionCompras");
-    if (!sec || (window.esAdministrador && !window.esAdministrador())) return;
+    if (!sec || !(registra() || permiso("compras", "ver"))) return;
+    document.getElementById("gastosAvisoCompras").classList.toggle("hidden", !registra());
     try { borrador = JSON.parse(localStorage.getItem(BORRADOR)) || null; } catch (e) {}
     document.getElementById("compraNuevaBtn").addEventListener("click", () => abrirForm());
     document.getElementById("comprasRefrescarBtn").addEventListener("click", cargar);

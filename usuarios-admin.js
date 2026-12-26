@@ -16,6 +16,7 @@
     { k: "costos",    n: "Costos",               a: [["ver", "Ver costos"], ["editar", "Cambiar costos"]] },
     { k: "productos", n: "Productos y precios",  a: [["editar", "Crear, editar y cambiar precios"]] },
     { k: "gastos",    n: "Gastos",               a: [["usar", "Ver y registrar gastos"]] },
+    { k: "compras",   n: "Compras a proveedores", a: [["ver", "Ver compras y costos"], ["registrar", "Registrar compras y pagos"]] },
     { k: "cuentas",   n: "Cuentas",              a: [["usar", "Ver saldos y mover dinero"]] },
     { k: "nomina",    n: "Nómina y servicios",   a: [["usar", "Acceso completo"]] },
     { k: "reportes",  n: "Ventas y reportes",    a: [["ver", "Ver ganancias, reportes y panel"]] },
@@ -33,7 +34,7 @@
     Cobros: () => puede("cobros", "ver"),
     Products: () => puede("productos", "editar"),
     Catalogos: () => puede("productos", "editar"),
-    Compras: () => esAdmin(),
+    Compras: () => puede("compras", "ver") || puede("compras", "registrar"),
     Cuentas: () => puede("cuentas", "usar"),
     Cierre: () => puede("cierre", "usar"),
     Gastos: () => puede("gastos", "usar"),
@@ -504,6 +505,7 @@
       case "productos": return a.accion === "update" ? `Editó el producto ${esc(nprod(a.registro_id))} (${Object.keys(d).map(esc).join(", ")})` : a.accion === "insert" ? `Creó el producto ${esc(d.titulo || a.registro_id)}` : `Borró el producto ${esc(d.titulo || a.registro_id)}`;
       case "gastos": return a.accion === "insert" ? `Registró un gasto de <b>${dinero(d.monto)}</b>${d.descripcion ? " (" + esc(d.descripcion) + ")" : ""}` : a.accion === "delete" ? `Borró un gasto de ${dinero(d.monto)}` : "Editó un gasto";
       case "movimientos_cuenta": return a.accion === "insert" ? `Movió dinero: ${dinero(d.monto)}${d.descripcion ? " (" + esc(d.descripcion) + ")" : ""}` : "Editó un movimiento de cuenta";
+      case "compras": return a.accion === "insert" ? `Registró la compra a proveedor #${esc(a.registro_id)} por <b>${dinero(d.total)}</b>` : nuevo("estado") === "anulada" ? `Anuló la compra a proveedor #${esc(a.registro_id)}` : `Editó la compra a proveedor #${esc(a.registro_id)}`;
       case "solicitudes": return a.accion === "insert" ? `Pidió aprobación: ${d.tipo === "descuento" ? "descuento mayor" : "cancelar pedido"}` : `Respondió una solicitud: <b>${esc(nuevo("estado") || "")}</b>`;
       default: return `${esc(a.accion)} en ${esc(a.tabla)}`;
     }
