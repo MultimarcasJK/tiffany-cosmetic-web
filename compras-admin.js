@@ -230,10 +230,10 @@
           </div>
           <p data-pago-debe class="font-semibold text-amber-800"></p>`)}
         <details class="bg-white rounded-2xl border border-[#e9bfdf] shadow-sm p-4" ${b.factura || b.nota || !esAdmin() ? "open" : ""}>
-          <summary class="font-bold text-[#8e1f3d] cursor-pointer">${esAdmin() ? "Factura y nota (opcional)" : "Factura y nota"}</summary>
+          <summary class="font-bold text-[#8e1f3d] cursor-pointer">${esAdmin() ? "Factura y nota (opcional)" : "Factura y nota (si la tienes)"}</summary>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3">
             <label class="space-y-1"><span class="font-semibold text-stone-700">N° de factura</span><input data-cb="factura" value="${esc(b.factura)}" class="${inp}"></label>
-            <label class="space-y-1"><span class="font-semibold text-stone-700">Foto de la factura${esAdmin() ? "" : " *"}</span><input id="compraFoto" type="file" accept="image/*" class="${inp}"></label>
+            <label class="space-y-1"><span class="font-semibold text-stone-700">Foto de la factura <span class="font-normal text-stone-400">(si la tienes)</span></span><input id="compraFoto" type="file" accept="image/*" class="${inp}"></label>
             <label class="space-y-1 sm:col-span-2"><span class="font-semibold text-stone-700">Nota</span><input data-cb="nota" value="${esc(b.nota)}" class="${inp}"></label>
           </div>
         </details>
@@ -332,7 +332,7 @@
     if (b.pago === "parte" && !(pago > 0 && pago <= total)) return ir('[data-cb="monto"]', `Escribe cuánto pagaste (hasta ${dinero(total)}).`);
     if (pago > 0 && !b.cuenta) return ir('[data-cb="cuenta"]', "Elige de qué cuenta salió el dinero.");
 
-    if (!esAdmin() && !foto) return ir("#compraFoto", "Agrega la foto de la factura. El administrador la revisa después.");
+    if (!esAdmin() && !foto && !confirm("Esta compra no tiene foto de la factura. El administrador la verá marcada como \"Sin foto de factura\".\n\n¿Guardarla así?")) return;
 
     const btn = document.querySelector("#compraForm [type=submit]");
     guardando = true; btn.disabled = true; btn.textContent = "Guardando…";
@@ -340,7 +340,6 @@
       let ruta = null;
       if (foto) {
         const r = await subirFoto(foto);
-        if (r.error && !esAdmin()) { alert(`No se pudo subir la foto (${r.error.message}).\n\nLo que escribiste sigue aquí. Inténtalo otra vez.`); return; }
         if (r.error && !confirm(`No se pudo subir la foto (${r.error.message}).\n\n¿Guardar la compra sin la foto?`)) return;
         ruta = r.ruta || null;
       }
@@ -417,7 +416,7 @@
           </div>
           <button type="submit" class="w-full py-2.5 bg-pink-600 hover:bg-pink-700 text-white rounded-lg font-bold">Guardar pago</button>
         </form>` : ""}
-      ${c.foto_factura ? `<a id="compraFotoVer" target="_blank" rel="noopener" class="block text-center py-2 rounded-lg border border-[#e9bfdf] text-[#8e1f3d] font-bold">Cargando foto de la factura…</a>` : ""}
+      ${c.foto_factura ? `<a id="compraFotoVer" target="_blank" rel="noopener" class="block text-center py-2 rounded-lg border border-[#e9bfdf] text-[#8e1f3d] font-bold">Cargando foto de la factura…</a>` : `<div class="text-center py-2 rounded-lg bg-stone-50 text-stone-500">Sin foto de factura</div>`}
       <div class="flex justify-between gap-2 pt-3 border-t border-stone-100">
         ${c.estado === "activa" && esAdmin() ? `<button type="button" data-compra-anular="${esc(c.id)}" class="px-3 py-2 text-red-600 hover:bg-red-50 rounded-lg font-bold">Anular compra</button>` : "<span></span>"}
         ${registra() ? `<button type="button" data-compra-repetir="${esc(c.id)}" class="px-3 py-2 bg-stone-100 hover:bg-stone-200 rounded-lg font-bold">Repetir compra</button>` : ""}
