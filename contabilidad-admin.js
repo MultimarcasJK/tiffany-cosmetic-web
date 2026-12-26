@@ -34,6 +34,7 @@
     ]);
     if (window.CuentasAdmin) await window.CuentasAdmin.cargar();
     if (window.CobrosAdmin && !window.CobrosAdmin.estaListo()) await window.CobrosAdmin.cargar();
+    if (window.ComprasAdmin) await window.ComprasAdmin.cargar();
     listo = !b.error;
     const aviso = document.getElementById("contaAviso");
     if (aviso) {
@@ -88,9 +89,12 @@
     const tPM = r2(pasivosManual.reduce((a, i) => a + (parseFloat(i.monto) || 0), 0));
 
     const activos = r2(totalDinero + r2(aCosto) + porCobrar + tAM);
-    const pasivos = r2(totalServ + tPM);
+    // Compras a proveedores que todavía no se terminan de pagar
+    const comprasPend = window.ComprasAdmin ? window.ComprasAdmin.porPagar() : [];
+    const totalCompras = r2(comprasPend.reduce((a, c) => a + c.debe, 0));
+    const pasivos = r2(totalServ + totalCompras + tPM);
     return { dineroFilas, totalDinero, aCosto: r2(aCosto), aVenta: r2(aVenta), sinCosto, unidades, productosStock: conStock.length,
-      porCobrar, deudores: deudores.length, servPend, totalServ, activosManual, pasivosManual, tAM, tPM, activos, pasivos, patrimonio: r2(activos - pasivos) };
+      porCobrar, deudores: deudores.length, servPend, totalServ, comprasPend, totalCompras, activosManual, pasivosManual, tAM, tPM, activos, pasivos, patrimonio: r2(activos - pasivos) };
   }
 
   // ---------- pantalla ----------
@@ -132,12 +136,13 @@
       ${grupo("Otros bienes", "armchair", b.tAM, b.activosManual.map(i => fila(esc(i.nombre), parseFloat(i.monto), esc([i.categoria, i.nota].filter(Boolean).join(" · ")), "", acc(i))).join("") || `<div class="py-2 text-[11px] text-stone-400">Vitrinas, computadora, muebles, depósito de arriendo…</div>`, btnAgregar("activo", "Agregar bien"))}`;
     const pasivos = `
       ${grupo("Servicios por pagar este mes", "plug-zap", b.totalServ, b.servPend.map(sv => fila(esc(sv.nombre), parseFloat(sv.monto_estimado) || 0, sv.dia_pago ? `se paga el día ${sv.dia_pago}` : "")).join("") || `<div class="py-2 text-[11px] text-stone-400">Todos los servicios del mes están pagados.</div>`)}
+      ${b.comprasPend.length ? grupo("Compras por pagar a proveedores", "truck", b.totalCompras, b.comprasPend.map(c => fila(esc(c.proveedor), c.debe, `compra #${c.id} del ${fCorta(c.fecha)}`)).join("")) : ""}
       ${grupo("Deudas", "file-warning", b.tPM, b.pasivosManual.map(i => fila(esc(i.nombre), parseFloat(i.monto), esc([i.categoria, i.nota].filter(Boolean).join(" · ")), "", acc(i))).join("") || `<div class="py-2 text-[11px] text-stone-400">Proveedores, préstamos, tarjeta de crédito…</div>`, btnAgregar("pasivo", "Agregar deuda"))}`;
 
     return `
       <div class="grid grid-cols-1 lg:grid-cols-3 gap-3">
         <div class="kpi"><div class="kpi-titulo">Lo que tienes</div><div class="kpi-valor text-emerald-700">${dinero(b.activos)}</div><div class="text-[11px] text-stone-500 mt-1">dinero + mercadería + por cobrar + bienes</div></div>
-        <div class="kpi"><div class="kpi-titulo">Lo que debes</div><div class="kpi-valor text-red-600">${dinero(b.pasivos)}</div><div class="text-[11px] text-stone-500 mt-1">servicios del mes + deudas</div></div>
+        <div class="kpi"><div class="kpi-titulo">Lo que debes</div><div class="kpi-valor text-red-600">${dinero(b.pasivos)}</div><div class="text-[11px] text-stone-500 mt-1">servicios del mes + compras por pagar + deudas</div></div>
         <div class="kpi bg-[#fdf3f8] border-[#ca305a]/40"><div class="kpi-titulo">Tu patrimonio (lo que vale tu negocio)</div><div class="kpi-valor ${b.patrimonio < 0 ? "text-red-600" : "text-[#ca305a]"}">${dinero(b.patrimonio)}</div><div class="text-[11px] text-stone-500 mt-1">lo que tienes − lo que debes</div></div>
       </div>
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-3 text-xs">
@@ -240,6 +245,7 @@
       ...b.activosManual.map(i => ["Activo · Otros bienes", i.nombre, r2(i.monto)]),
       ["TOTAL ACTIVOS", "", b.activos],
       ...b.servPend.map(sv => ["Pasivo · Servicios del mes", sv.nombre, r2(sv.monto_estimado)]),
+      ...b.comprasPend.map(c => ["Pasivo · Compras por pagar", `${c.proveedor} (compra #${c.id})`, c.debe]),
       ...b.pasivosManual.map(i => ["Pasivo · Deudas", i.nombre, r2(i.monto)]),
       ["TOTAL PASIVOS", "", b.pasivos],
       ["PATRIMONIO", "", b.patrimonio]];
@@ -271,6 +277,7 @@
           <tr class="t"><td>TOTAL ACTIVOS</td><td class="n">${dinero(b.activos)}</td></tr></table></div>
         <div><h3 style="color:#b91c1c">Lo que debes (pasivos)</h3><table>
           ${seccion("Servicios por pagar este mes", b.servPend.map(sv => f(esc(sv.nombre), sv.monto_estimado)).join(""), b.totalServ)}
+          ${b.comprasPend.length ? seccion("Compras por pagar a proveedores", b.comprasPend.map(c => f(`${esc(c.proveedor)} (compra #${c.id})`, c.debe)).join(""), b.totalCompras) : ""}
           ${seccion("Deudas", b.pasivosManual.map(i => f(esc(i.nombre), i.monto)).join(""), b.tPM)}
           <tr class="t"><td>TOTAL PASIVOS</td><td class="n">${dinero(b.pasivos)}</td></tr></table></div>
       </div>

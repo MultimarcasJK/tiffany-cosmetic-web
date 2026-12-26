@@ -91,6 +91,7 @@
         <button data-modulo="Products" id="tabProductsBtn" class="menu-item"><i data-lucide="package" class="w-4 h-4"></i><span>Productos</span></button>
         <button data-modulo="Catalogos" id="tabCatalogosBtn" class="menu-item"><i data-lucide="tags" class="w-4 h-4"></i><span>Marcas y Categorías</span></button>
         <div data-menu-titulo class="hidden lg:block px-3 pt-4 pb-1 text-[10px] font-bold tracking-widest text-pink-200/60">CONTABILIDAD</div>
+        <button data-modulo="Compras" id="tabComprasBtn" class="menu-item"><i data-lucide="truck" class="w-4 h-4"></i><span>Compras a proveedores</span></button>
         <button data-modulo="Cuentas" id="tabCuentasBtn" class="menu-item"><i data-lucide="landmark" class="w-4 h-4"></i><span>Cuentas</span></button>
         <button data-modulo="Cierre" id="tabCierreBtn" class="menu-item"><i data-lucide="calendar-clock" class="w-4 h-4 shrink-0"></i><span>Apertura y cierre</span><span id="cierreBadge" class="hidden"></span></button>
         <button data-modulo="Gastos" id="tabGastosBtn" class="menu-item"><i data-lucide="receipt" class="w-4 h-4"></i><span>Gastos</span></button>
@@ -303,6 +304,7 @@
       <div class="bg-white p-4 rounded-2xl border border-[#e9bfdf] shadow-sm">
         <h2 class="text-base font-bold text-stone-900">Gastos del negocio</h2>
         <p class="text-xs text-stone-500">Envíos, publicidad, empaques, arriendo… Se restan de tus ventas para calcular la ganancia neta en Reportes.</p>
+        <p class="solo-admin text-xs text-[#8e1f3d] mt-1">¿Compraste mercadería para vender? No la pongas aquí, anótala en <button type="button" onclick="mostrarModulo('Compras')" class="font-bold underline">Compras a proveedores</button>.</p>
       </div>
       <div class="reportesAviso hidden text-xs font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2"></div>
       <form id="gastoForm" class="bg-white p-3 rounded-2xl border border-[#e9bfdf] shadow-sm grid grid-cols-2 lg:grid-cols-12 gap-2 text-xs items-end">
@@ -370,6 +372,25 @@
           </table>
         </div>
       </div>
+    </div>
+
+    <!-- ================= SECTION: COMPRAS A PROVEEDORES ================= -->
+    <div id="sectionCompras" class="space-y-4 hidden">
+      <div class="bg-white p-4 rounded-2xl border border-[#e9bfdf] shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="w-11 h-11 rounded-2xl bg-[#fdf3f8] border border-[#e9bfdf] text-[#ca305a] flex items-center justify-center shrink-0"><i data-lucide="truck" class="w-5 h-5"></i></div>
+          <div>
+            <h2 class="text-base font-bold text-stone-900">Compras a proveedores</h2>
+            <p class="text-xs text-stone-500">Anota la compra una sola vez: se suma al stock, se actualiza el costo y el dinero sale de tu cuenta.</p>
+          </div>
+        </div>
+        <div class="flex gap-2 text-xs">
+          <button type="button" id="compraNuevaBtn" class="flex-1 sm:flex-none px-4 py-2.5 bg-pink-600 hover:bg-pink-700 text-white rounded-xl font-bold flex items-center justify-center gap-1.5"><i data-lucide="plus" class="w-4 h-4"></i>Nueva compra</button>
+          <button type="button" id="comprasRefrescarBtn" class="p-2.5 bg-stone-100 hover:bg-stone-200 rounded-xl" title="Actualizar"><i data-lucide="refresh-cw" class="w-4 h-4"></i></button>
+        </div>
+      </div>
+      <div id="comprasAviso" class="hidden text-xs font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2"></div>
+      <div id="comprasContenido" class="space-y-4"></div>
     </div>
 
     <!-- ================= SECTION: APERTURA Y CIERRE ================= -->
@@ -735,6 +756,17 @@
         <button type="button" data-close-modal="cierreModal" class="p-1 text-stone-400 hover:text-stone-700"><i data-lucide="x" class="w-5 h-5"></i></button>
       </div>
       <div id="cierreModalBody" class="p-4"></div>
+    </div>
+  </div>
+
+  <!-- Modal Compras -->
+  <div id="compraModal" class="fixed inset-0 z-[57] overflow-y-auto hidden bg-stone-900/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full shadow-2xl border border-[#e9bfdf] text-xs max-h-[92vh] overflow-y-auto">
+      <div class="flex items-center justify-between p-4 border-b border-stone-100 sticky top-0 bg-white z-10">
+        <h3 id="compraModalTitulo" class="text-sm font-bold text-stone-900">Compra</h3>
+        <button type="button" data-close-modal="compraModal" class="p-1 text-stone-400 hover:text-stone-700"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <div id="compraModalBody" class="p-4 space-y-4"></div>
     </div>
   </div>
 
@@ -1145,10 +1177,11 @@
   <script src="cobros-admin.js?v=20261215-2"></script>
   <script src="xlsx-mini.js?v=20261214-13"></script>
   <script src="reportes-admin.js?v=20261215-2"></script>
-  <script src="cuentas-admin.js?v=20261214-13"></script>
+  <script src="cuentas-admin.js?v=20261226-1"></script>
+  <script src="compras-admin.js?v=20261226-1"></script>
   <script src="nomina-admin.js?v=20261214-13"></script>
   <script src="cierre-admin.js?v=20261215-2"></script>
-  <script src="contabilidad-admin.js?v=20261214-13"></script>
+  <script src="contabilidad-admin.js?v=20261226-1"></script>
   <script>
     // App instalable "Tiffany Sistema" en PC y celular
     (function () {
@@ -1170,7 +1203,7 @@
       window.addEventListener("appinstalled", () => { aviso = null; });
     })();
   </script>
-  <script src="usuarios-admin.js?v=20261215-2"></script>
+  <script src="usuarios-admin.js?v=20261226-1"></script>
   <script>
     const SUPABASE_CONFIG = {
       url: "https://hwwawmzorjlijnswwnpl.supabase.co",
@@ -1515,6 +1548,7 @@
         if (nombre === "Stock" && window.StockAdmin) window.StockAdmin.cargar();
         if (nombre === "Cobros" && window.CobrosAdmin) window.CobrosAdmin.cargar();
         if (nombre === "Cuentas" && window.CuentasAdmin) window.CuentasAdmin.cargar();
+        if (nombre === "Compras" && window.ComprasAdmin) window.ComprasAdmin.abrir();
         if (nombre === "Nomina" && window.NominaAdmin) window.NominaAdmin.cargar();
         if (nombre === "Cierre" && window.CierreAdmin) window.CierreAdmin.cargar();
         if (nombre === "Conta" && window.ContabilidadAdmin) window.ContabilidadAdmin.cargar();
@@ -1538,6 +1572,7 @@
       if (window.CobrosAdmin) window.CobrosAdmin.setup();
       if (window.ReportesAdmin) window.ReportesAdmin.setup();
       if (window.CuentasAdmin) window.CuentasAdmin.setup();
+      if (window.ComprasAdmin) window.ComprasAdmin.setup();
       if (window.NominaAdmin) window.NominaAdmin.setup();
       if (window.CierreAdmin) window.CierreAdmin.setup();
       if (window.ContabilidadAdmin) window.ContabilidadAdmin.setup();
