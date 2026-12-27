@@ -906,6 +906,26 @@
             </div>
           </div>
 
+          <!-- COMBO: productos que lleva (se descuentan del stock al venderlo) -->
+          <div id="comboEditor" class="bg-[#fdf3f8] p-2.5 rounded-xl border border-[#e9bfdf] space-y-2">
+            <label class="flex items-center gap-2 font-bold text-stone-800 cursor-pointer">
+              <input type="checkbox" id="comboEsCombo" class="w-4 h-4 accent-[#ca305a]">
+              <span>🎁 Es un combo</span>
+              <span class="font-normal text-[10px] text-stone-500">Al venderlo se descuenta el stock de cada producto que lleva</span>
+            </label>
+            <p id="comboAviso" class="hidden text-[10px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2 py-1">Falta un paso: corre fase14_combos.sql en Supabase para guardar combos.</p>
+            <div id="comboCuerpo" class="hidden space-y-2">
+              <div class="flex gap-2">
+                <input id="comboBuscar" list="comboLista" placeholder="Busca un producto que trae el combo…" class="flex-1 border border-stone-300 rounded-lg p-2 bg-white">
+                <datalist id="comboLista"></datalist>
+                <input id="comboCant" type="number" min="1" value="1" title="Cantidad" class="w-14 border border-stone-300 rounded-lg p-2 text-center bg-white">
+                <button type="button" id="comboAgregar" class="px-3 py-2 bg-pink-600 hover:bg-pink-700 text-white rounded-lg font-bold">Agregar</button>
+              </div>
+              <div id="comboItems" class="space-y-1.5"></div>
+              <div id="comboResumen"></div>
+            </div>
+          </div>
+
           <div>
             <label class="block font-bold text-stone-700 mb-1 flex items-center justify-between">
               <span>Tonos / Variantes (Opcional)</span>
@@ -1173,7 +1193,8 @@
   <script src="pedidos-admin.js?v=20261223-1"></script>
   <script src="clientes-admin.js?v=20261215-2"></script>
   <script src="sistema-panel.js?v=20261214-13"></script>
-  <script src="stock-admin.js?v=20261226-1"></script>
+  <script src="combos-admin.js?v=20261226-1"></script>
+  <script src="stock-admin.js?v=20261226-2"></script>
   <script src="cobros-admin.js?v=20261215-2"></script>
   <script src="xlsx-mini.js?v=20261214-13"></script>
   <script src="reportes-admin.js?v=20261215-2"></script>
@@ -1576,6 +1597,7 @@
       if (window.NominaAdmin) window.NominaAdmin.setup();
       if (window.CierreAdmin) window.CierreAdmin.setup();
       if (window.ContabilidadAdmin) window.ContabilidadAdmin.setup();
+      if (window.CombosAdmin) window.CombosAdmin.setup();
       if (window.UsuariosAdmin) { window.UsuariosAdmin.setup(); window.UsuariosAdmin.aplicar(); }
 
       // Filtros de estado de productos
@@ -1612,6 +1634,7 @@
         document.getElementById("productForm").reset();
         document.getElementById("editProductId").value = "";
         window.actualizarMargenEdit();
+        if (window.CombosAdmin) window.CombosAdmin.abrirEditor(null);
         editTonos = [];
         renderEditTonos();
         editFotos = [];
@@ -1679,10 +1702,19 @@
             alert("Error guardando en Supabase: " + error.message);
             return;
           }
+          // Combo: si no le pusiste costo, se usa la suma de lo que lleva
+          if (window.CombosAdmin && !document.getElementById("editCosto").value.trim()) {
+            const sug = window.CombosAdmin.costoSugerido();
+            if (sug != null) document.getElementById("editCosto").value = sug.toFixed(2);
+          }
           // Costo privado: va a la tabla "costos", nunca a "productos"
           if (window.ReportesAdmin && window.ReportesAdmin.guardarCostoDe) {
             const rc = await window.ReportesAdmin.guardarCostoDe(id, document.getElementById("editCosto").value);
             if (rc && rc.error) alert("El producto se guardó, pero no el costo: " + rc.error.message);
+          }
+          if (window.CombosAdmin) {
+            const rk = await window.CombosAdmin.guardarDe(id);
+            if (rk && rk.error) alert("El producto se guardó, pero no los productos del combo: " + rk.error.message);
           }
         }
 
@@ -2358,6 +2390,7 @@
       const costoActual = window.ReportesAdmin && window.ReportesAdmin.getCosto ? window.ReportesAdmin.getCosto(p.id) : undefined;
       document.getElementById("editCosto").value = costoActual !== undefined ? Number(costoActual).toFixed(2) : "";
       if (window.actualizarMargenEdit) window.actualizarMargenEdit();
+      if (window.CombosAdmin) window.CombosAdmin.abrirEditor(p.id);
       document.getElementById("editDescription").value = p.descripcion || p.description || "";
       
       editTonos = (Array.isArray(p.tonos) ? p.tonos : [])

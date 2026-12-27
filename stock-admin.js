@@ -116,6 +116,25 @@
       const inv = inventario[p.id];
       const e = estadoDe(p);
       const id = esc(p.id);
+      const K = window.CombosAdmin;
+      if (!inv && K && K.esCombo(p.id)) {
+        const n = K.armables(p.id);
+        const partes = K.receta(p.id).map(c => { const q = products.find(x => String(x.id) === String(c.producto_id)); return `${c.cantidad}× ${nombre(q) || c.producto_id}`; }).join(", ");
+        return `
+        <tr class="hover:bg-stone-50/80">
+          <td class="py-2 px-4">
+            <div class="font-bold text-stone-900 max-w-xs truncate" title="${esc(nombre(p))}">🎁 ${esc(nombre(p))}</div>
+            <div class="text-[10px] text-stone-500 max-w-xs truncate" title="${esc(partes)}">Lleva: ${esc(partes)}</div>
+            ${p.disponible === false ? `<span class="text-[10px] text-red-600 font-semibold">Oculto en la tienda</span>` : ""}
+          </td>
+          <td class="py-2 px-4 text-stone-500">${esc(categoria(p))}</td>
+          <td class="py-2 px-4 text-center">
+            <span class="inline-block min-w-[3rem] px-2 py-1 rounded-lg border font-extrabold text-sm ${n === undefined ? colores.sin : n <= 0 ? colores.agotado : "bg-violet-50 text-violet-800 border-violet-200"}" title="Combos que se pueden armar con el stock de sus productos">${n === undefined ? "—" : n}</span>
+          </td>
+          <td class="py-2 px-4 text-center text-stone-300">—</td>
+          <td class="py-2 px-4 text-[10px] text-stone-500" colspan="2">Combo: se descuenta de los productos que lleva${n !== undefined ? ` · alcanza para <b>${n}</b>` : ""}</td>
+        </tr>`;
+      }
       return `
         <tr class="hover:bg-stone-50/80">
           <td class="py-2 px-4">
