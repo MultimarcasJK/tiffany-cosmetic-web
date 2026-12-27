@@ -220,7 +220,10 @@
             <input id="compraBuscarProd" type="search" autocomplete="off" placeholder="🔍 Busca un producto para agregarlo…" class="${inp}">
             <div id="compraResultados" class="hidden mt-1 border border-[#e9bfdf] rounded-xl divide-y divide-stone-100 overflow-hidden"></div>
           </div>
-          <p class="text-[11px] text-stone-500">¿Es un producto nuevo? Créalo primero en Productos. Lo que llevas aquí no se borra.</p>
+          ${permiso("productos", "editar")
+            ? `<button type="button" data-rapido-abrir class="font-bold text-[#ca305a] hover:underline">➕ ¿Es un producto nuevo? Créalo aquí mismo</button>
+               <div id="compraRapido" class="hidden"></div>`
+            : `<p class="text-[11px] text-stone-500">¿Es un producto nuevo? Pide a la administradora que lo cree en Productos. Lo que llevas aquí no se borra.</p>`}
           <label class="flex items-start gap-2 text-stone-700"><input data-cb="sumar" type="checkbox" ${b.sumar ? "checked" : ""} class="mt-0.5 w-4 h-4 accent-[#ca305a]"><span><b>Sumar estas unidades al stock.</b> Desmárcalo solo si ya las ingresaste en Stock.</span></label>`)}
         ${paso(3, "¿Cómo lo pagaste?", `
           <div class="flex bg-stone-100 rounded-xl p-1 gap-1">${opcion("todo", "Todo")}${opcion("parte", "Una parte")}${opcion("nada", "Lo debo")}</div>
@@ -267,7 +270,86 @@
     box.innerHTML = res.length ? res.slice(0, 8).map(p => {
       const s = stockDe(p.id), ya = borrador.items.some(i => String(i.id) === String(p.id));
       return `<button type="button" data-compra-agregar="${esc(p.id)}" class="w-full text-left px-3 py-2.5 hover:bg-[#fdf3f8] flex justify-between gap-2"><span class="font-semibold text-stone-800">${esc(nombreProd(p))}</span><span class="text-stone-400 whitespace-nowrap">${ya ? "ya agregado" : s === undefined ? "sin control" : "hay " + s}</span></button>`;
-    }).join("") + (res.length > 8 ? `<div class="px-3 py-2 text-stone-400">Hay ${res.length - 8} más. Escribe algo más del nombre.</div>` : "") : `<div class="px-3 py-3 text-stone-400">No encontré ese producto.</div>`;
+    }).join("") + (res.length > 8 ? `<div class="px-3 py-2 text-stone-400">Hay ${res.length - 8} más. Escribe algo más del nombre.</div>` : "") : `<div class="px-3 py-3 text-stone-400">No encontré ese producto.${permiso("productos", "editar") ? ` <button type="button" data-rapido-abrir class="font-bold text-[#ca305a] hover:underline">➕ Crearlo ahora</button>` : ""}</div>`;
+  }
+
+  // ---------- producto rápido (sin salir de la compra) ----------
+  // Se crea OCULTO en la tienda: sin fotos ni descripción no debe verse.
+  // Las fotos y la descripción se completan después en Productos.
+  function abrirRapido() {
+    const box = document.getElementById("compraRapido");
+    if (!box) return;
+    const texto = (document.getElementById("compraBuscarProd").value || "").trim();
+    const unicos = (campo) => [...new Set(lista().map(p => p[campo]).filter(Boolean))].sort((a, b) => a.localeCompare(b, "es"));
+    box.innerHTML = `
+      <div class="border-2 border-dashed border-[#ca305a]/50 rounded-xl p-3 space-y-2 bg-[#fdf3f8]">
+        <div class="font-extrabold text-[#430b1b]">Producto nuevo</div>
+        <label class="block space-y-1"><span class="text-stone-500">Nombre *</span><input data-rp="titulo" value="${esc(texto)}" autocomplete="off" class="${inp}"></label>
+        <div class="grid grid-cols-2 gap-2">
+          <label class="space-y-1"><span class="text-stone-500">Marca</span><input data-rp="marca" list="rpMarcas" autocomplete="off" class="${inp}"><datalist id="rpMarcas">${unicos("marca").map(m => `<option value="${esc(m)}"></option>`).join("")}</datalist></label>
+          <label class="space-y-1"><span class="text-stone-500">Categoría *</span><input data-rp="categoria" list="rpCategorias" autocomplete="off" class="${inp}"><datalist id="rpCategorias">${unicos("categoria").map(c => `<option value="${esc(c)}"></option>`).join("")}</datalist></label>
+        </div>
+        <div class="grid grid-cols-3 gap-2">
+          <label class="space-y-1"><span class="text-stone-500">Precio detal *</span><input data-rp="precio_unitario" data-decimal type="text" inputmode="decimal" autocomplete="off" placeholder="0.00" class="${inp} text-right"></label>
+          <label class="space-y-1"><span class="text-stone-500">Por mayor</span><input data-rp="precio_mayor" data-decimal type="text" inputmode="decimal" autocomplete="off" placeholder="igual" class="${inp} text-right"></label>
+          <label class="space-y-1"><span class="text-stone-500">Docena</span><input data-rp="precio_docena" data-decimal type="text" inputmode="decimal" autocomplete="off" placeholder="igual" class="${inp} text-right"></label>
+        </div>
+        <p class="text-[11px] text-amber-800">Se guarda <b>oculto en la tienda</b>. Después ponle fotos y descripción en <b>Productos</b> y actívalo. <b>No lo subas por Telegram</b>, porque se crearía repetido.</p>
+        <p data-rp-error class="hidden font-semibold text-red-600"></p>
+        <div class="flex gap-2">
+          <button type="button" data-rapido-crear class="flex-1 py-2.5 bg-pink-600 hover:bg-pink-700 text-white rounded-lg font-bold">Crear y agregar a la compra</button>
+          <button type="button" data-rapido-cerrar class="px-3 py-2.5 rounded-lg font-semibold text-stone-500 hover:bg-white">Cancelar</button>
+        </div>
+      </div>`;
+    box.classList.remove("hidden");
+    document.getElementById("compraResultados").classList.add("hidden");
+    const foco = box.querySelector(texto ? '[data-rp="categoria"]' : '[data-rp="titulo"]');
+    foco.focus();
+  }
+
+  function cerrarRapido() {
+    const box = document.getElementById("compraRapido");
+    if (box) { box.classList.add("hidden"); box.innerHTML = ""; }
+  }
+
+  async function crearRapido() {
+    const box = document.getElementById("compraRapido");
+    const v = (k) => box.querySelector(`[data-rp="${k}"]`).value.trim();
+    const err = box.querySelector("[data-rp-error]");
+    const mal = (t) => { err.textContent = t; err.classList.remove("hidden"); };
+    const titulo = v("titulo"), categoriaTxt = v("categoria");
+    const precio_unitario = r2(v("precio_unitario"));
+    if (!titulo) return mal("Escribe el nombre del producto.");
+    if (!categoriaTxt) return mal("Elige o escribe la categoría.");
+    if (!(precio_unitario > 0)) return mal("Escribe el precio detal.");
+    const repetido = lista().find(p => plano(nombreProd(p)) === plano(titulo));
+    if (repetido && !confirm(`Ya existe "${nombreProd(repetido)}". ¿Crear otro igual de todos modos?\n\n(Cancelar = usar el que ya existe)`)) {
+      cerrarRapido(); agregar(repetido.id); return;
+    }
+    // Si coincide con una categoría o marca que ya existe, usar exactamente esa
+    const igualA = (txt, campo) => { const x = lista().map(p => p[campo]).find(c => c && plano(c) === plano(txt)); return x || txt; };
+    const precio_mayor = r2(v("precio_mayor")) || precio_unitario;
+    const fila = {
+      id: "prod-" + Date.now(),
+      titulo,
+      categoria: igualA(categoriaTxt, "categoria"),
+      marca: v("marca") ? igualA(v("marca"), "marca") : null,
+      precio_unitario,
+      precio_mayor,
+      precio_docena: r2(v("precio_docena")) || precio_mayor,
+      descripcion: "",
+      imagenes: [],
+      disponible: false
+    };
+    const btn = box.querySelector("[data-rapido-crear]");
+    btn.disabled = true; btn.textContent = "Creando…";
+    const { error } = await sb.from("productos").insert(fila);
+    btn.disabled = false; btn.textContent = "Crear y agregar a la compra";
+    if (error) return mal("No se pudo crear: " + error.message);
+    if (typeof products !== "undefined" && Array.isArray(products)) products.push(fila);
+    cerrarRapido();
+    agregar(fila.id);
+    if (typeof fetchProducts === "function") fetchProducts();
   }
 
   function agregar(id) {
@@ -381,7 +463,8 @@
   // Productos ocultos a mano que ahora sí tienen unidades
   async function ofrecerMostrar(ids) {
     if (!permiso("productos", "editar")) return;
-    const ocultos = ids.map(producto).filter(p => p && p.disponible === false && stockDe(p.id) > 0);
+    const conFotos = (p) => Array.isArray(p.imagenes) ? p.imagenes.length > 0 : !!p.imagenes;
+    const ocultos = ids.map(producto).filter(p => p && p.disponible === false && stockDe(p.id) > 0 && conFotos(p));
     if (!ocultos.length || !confirm(`Están ocultos en la tienda y ahora tienen stock:\n\n${ocultos.map(p => "• " + nombreProd(p)).join("\n")}\n\n¿Mostrarlos otra vez a los clientes?`)) return;
     const { error } = await sb.from("productos").update({ disponible: true }).in("id", ocultos.map(p => p.id));
     if (error) alert("No se pudieron mostrar: " + error.message);
@@ -480,6 +563,9 @@
       if (e.target.closest("[data-compra-seguir]")) return abrirForm();
       if (e.target.closest("[data-compra-volver]")) { vista = "lista"; render(); return; }
       if ((b = e.target.closest("[data-compra-agregar]"))) return agregar(b.dataset.compraAgregar);
+      if (e.target.closest("[data-rapido-abrir]")) return abrirRapido();
+      if (e.target.closest("[data-rapido-cerrar]")) return cerrarRapido();
+      if (e.target.closest("[data-rapido-crear]")) return void crearRapido();
       if ((b = e.target.closest("[data-ci-quitar]"))) {
         const caja = b.closest("[data-ci]");
         borrador.items = borrador.items.filter(i => String(i.id) !== caja.dataset.ci);
@@ -507,7 +593,8 @@
     sec.addEventListener("keydown", (e) => {
       if (e.key !== "Enter" || !e.target.closest("#compraForm") || e.target.tagName !== "INPUT") return;
       e.preventDefault();   // Enter no guarda la compra por accidente
-      if (e.target.id === "compraBuscarProd") { const p = document.querySelector("[data-compra-agregar]"); if (p) agregar(p.dataset.compraAgregar); }
+      if (e.target.id === "compraBuscarProd") { const p = document.querySelector("[data-compra-agregar]"); if (p) agregar(p.dataset.compraAgregar); else if (permiso("productos", "editar")) abrirRapido(); }
+      if (e.target.dataset.rp) crearRapido();
     });
     sec.addEventListener("submit", (e) => { e.preventDefault(); if (e.target.id === "compraForm") guardar(); });
     const modal = document.getElementById("compraModal");
