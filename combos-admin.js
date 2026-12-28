@@ -164,7 +164,17 @@
   function setup() {
     const caja = document.getElementById("comboEditor");
     if (!caja) return;
-    document.getElementById("comboEsCombo").addEventListener("change", pintar);
+    document.getElementById("comboEsCombo").addEventListener("change", (e) => {
+      // Al marcarlo, la categoría pasa sola a la de combos (la que ya usas, p. ej. "COMBOS")
+      if (e.target.checked) {
+        const cat = document.getElementById("editCategory");
+        if (cat && !/combo/i.test(cat.value)) {
+          const existente = [...new Set(lista().map(p => p.categoria || p.category || "").filter(c => /^combos?$/i.test(c.trim())))];
+          cat.value = existente[0] || "COMBOS";
+        }
+      }
+      pintar();
+    });
     document.getElementById("comboAgregar").addEventListener("click", agregarDesdeInput);
     document.getElementById("comboBuscar").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); agregarDesdeInput(); } });
     caja.addEventListener("click", (e) => {
