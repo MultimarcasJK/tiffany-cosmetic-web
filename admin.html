@@ -1649,8 +1649,27 @@
       document.getElementById("cancelModalBtn").addEventListener("click", closeModal);
 
       // Guardar / Editar en Supabase
+      // Un solo guardado a la vez: si tocan "Guardar" dos veces no se crea el producto repetido
+      let guardandoProducto = false;
       document.getElementById("productForm").addEventListener("submit", async (e) => {
         e.preventDefault();
+        if (guardandoProducto) return;
+        const nuevoTitulo = document.getElementById("editTitle").value.trim().toLowerCase();
+        if (!document.getElementById("editProductId").value && nuevoTitulo) {
+          const igual = products.find(x => String(x.titulo || x.title || "").trim().toLowerCase() === nuevoTitulo);
+          if (igual && !confirm(`Ya existe un producto llamado "${igual.titulo || igual.title}".\n\n¿Crear otro con el mismo nombre?`)) return;
+        }
+        guardandoProducto = true;
+        const btnG = document.getElementById("saveProductBtn");
+        const htmlBtn = btnG ? btnG.innerHTML : "";
+        if (btnG) { btnG.disabled = true; btnG.classList.add("opacity-60"); btnG.textContent = "Guardando…"; }
+        try { await guardarProductoForm(); }
+        finally {
+          guardandoProducto = false;
+          if (btnG) { btnG.disabled = false; btnG.classList.remove("opacity-60"); btnG.innerHTML = htmlBtn; if (window.lucide) window.lucide.createIcons(); }
+        }
+      });
+      const guardarProductoForm = async () => {
         const id = document.getElementById("editProductId").value || "prod-" + Date.now();
         const titulo = document.getElementById("editTitle").value.trim();
         // Si lo escrito coincide con una categoría/marca que ya existe, se usa exactamente esa
@@ -1721,7 +1740,7 @@
         closeModal();
         await fetchProducts();
         fetchCatalogos(); // por si se creó una marca o categoría nueva
-      });
+      };
 
       // ================= SELECTOR GENERAL DE TONOS Y AROMAS =================
       const selectorModal = document.getElementById("tonosAromasSelectorModal");
