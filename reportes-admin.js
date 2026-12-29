@@ -28,6 +28,8 @@
   const precioMayor = (p) => parseFloat(p.precio_mayor ?? p.mayor_price) || precioDetal(p);
   const precioDocena = (p) => parseFloat(p.precio_docena ?? p.docena_price) || precioMayor(p);
   const itemsDe = (o) => Array.isArray(o.detalle_productos) ? o.detalle_productos : (o.detalle_productos && Array.isArray(o.detalle_productos.items) ? o.detalle_productos.items : []);
+  // Lo que el cliente pagó por el envío (va dentro del total del pedido)
+  const envioDe = (o) => { const d = o.detalle_productos; return d && !Array.isArray(d) && d.envio ? Math.max(0, parseFloat(d.envio.valor) || 0) : 0; };
   const baseId = (id) => String(id || "").split("__")[0];
   const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
   const pedidosOk = () => (typeof orders === "undefined" ? [] : orders).filter(o => (o.estado_pedido || "pendiente") !== "cancelado");
@@ -71,10 +73,11 @@
   // Estado de resultados de un período
   function resultados(desde, hasta) {
     const ps = pedidosOk().filter(o => { const f = fechaDe(o); return f >= desde && f < hasta; });
-    let ventas = 0, costo = 0, sinCosto = 0;
+    let ventas = 0, costo = 0, sinCosto = 0, envios = 0;
     const porProducto = {};
     ps.forEach(o => {
       ventas += parseFloat(o.total_pagar) || 0;
+      envios += envioDe(o);
       itemsDe(o).forEach(i => {
         const id = baseId(i.id), cant = parseInt(i.cantidad) || 0;
         const sub = parseFloat(i.subtotal ?? (i.precio_unitario * cant)) || 0;
@@ -91,7 +94,7 @@
     const porCategoria = {};
     gs.forEach(g => { porCategoria[g.categoria] = (porCategoria[g.categoria] || 0) + (parseFloat(g.monto) || 0); });
     const bruta = ventas - costo;
-    return { pedidos: ps, ventas, costo, bruta, gastos: totalGastos, neta: bruta - totalGastos, sinCosto, porProducto, porCategoria, listaGastos: gs };
+    return { pedidos: ps, ventas, envios, costo, bruta, gastos: totalGastos, neta: bruta - totalGastos, sinCosto, porProducto, porCategoria, listaGastos: gs };
   }
 
   // ---------- módulo Reportes ----------
@@ -166,6 +169,7 @@
           <div class="kpi">
             <h3 class="font-bold text-stone-900 text-sm mb-2">Estado de resultados</h3>
             ${fila("Ventas", dinero(r.ventas))}
+            ${r.envios ? fila("de eso, envíos que pagó el cliente", dinero(r.envios), { sangria: true }) : ""}
             ${fila("(−) Costo de lo vendido", dinero(-r.costo), { clase: "text-red-600" })}
             ${fila("Ganancia bruta", dinero(r.bruta), { fuerte: true })}
             ${Object.entries(r.porCategoria).sort((a, b) => b[1] - a[1]).map(([c, v]) => fila("(−) " + esc(c), dinero(-v), { sangria: true, clase: "text-red-600" })).join("") || fila("(−) Gastos", dinero(0), { sangria: true })}
@@ -320,6 +324,7 @@
       ["Período", textoPeriodo(p)],
       ["Pedidos (sin cancelados)", r.pedidos.length],
       ["Ventas", r2(r.ventas)],
+      ["De eso, envíos que pagó el cliente", r2(r.envios)],
       ["Costo de lo vendido", r2(r.costo)],
       ["Ganancia bruta", r2(r.bruta)],
       ...Object.entries(r.porCategoria).map(([c, v]) => ["Gasto: " + c, r2(v)]),
@@ -327,12 +332,12 @@
       ["Ganancia neta", r2(r.neta)],
       ["Unidades vendidas sin costo cargado", r.sinCosto]
     ];
-    const hojaPedidos = [["N°", "Fecha", "Cliente", "Teléfono", "Ciudad", "Origen", "Estado", "Método de pago", "Total", "Pagado", "Saldo", "Productos", "Notas internas"],
+    const hojaPedidos = [["N°", "Fecha", "Cliente", "Teléfono", "Ciudad", "Origen", "Estado", "Método de pago", "Envío", "Total", "Pagado", "Saldo", "Productos", "Notas internas"],
       ...todosPedidos.map(o => {
         const items = itemsDe(o).map(i => `${i.cantidad}x ${i.titulo}${i.variante ? " (" + i.variante + ")" : ""}`).join(", ");
         const pg = pagado(o);
         return [o.id, fecha(fechaDe(o)), o.nombre_cliente || "", o.telefono_cliente || "", o.ciudad_cliente || "", o.origen || "web", o.estado_pedido || "pendiente",
-          o.metodo_pago || "", r2(o.total_pagar), r2(pg), o.estado_pedido === "cancelado" ? 0 : r2((parseFloat(o.total_pagar) || 0) - pg), items, o.notas_internas || ""];
+          o.metodo_pago || "", r2(envioDe(o)), r2(o.total_pagar), r2(pg), o.estado_pedido === "cancelado" ? 0 : r2((parseFloat(o.total_pagar) || 0) - pg), items, o.notas_internas || ""];
       })];
     const hojaProductos = [["Pedido", "Fecha", "Cliente", "Producto", "Tono / aroma", "Cantidad", "Precio unitario", "Subtotal", "Costo unitario", "Costo total", "Ganancia"],
       ...r.pedidos.flatMap(o => itemsDe(o).map(i => {

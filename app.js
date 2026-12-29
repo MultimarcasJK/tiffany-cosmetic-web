@@ -240,14 +240,6 @@ function setupEventListeners() {
       alert("Agrega al menos un producto a tu pedido antes de continuar.");
       return;
     }
-    // Calcular total
-    let grandTotal = 0;
-    state.cart.forEach(item => {
-      const tier = getItemTier(item);
-      grandTotal += tier.price * item.qty;
-    });
-    document.getElementById("deliveryOrderTotalText").textContent = `$${grandTotal.toFixed(2)}`;
-
     // Cargar datos guardados previamente "por única vez"
     const savedCustomer = localStorage.getItem("tiffany_customer_data");
     if (savedCustomer) {
@@ -256,10 +248,15 @@ function setupEventListeners() {
         if (c.name) document.getElementById("deliveryName").value = c.name;
         if (c.phone) document.getElementById("deliveryPhone").value = c.phone;
         if (c.city) document.getElementById("deliveryCity").value = c.city;
+        // Quien ya había comprado no tiene provincia guardada: se reconoce por la ciudad
+        const provincia = c.province || (window.EnvioTiffany ? window.EnvioTiffany.adivinar(c.city) : "");
+        const selProvincia = document.getElementById("deliveryProvince");
+        if (provincia && selProvincia) selProvincia.value = provincia;
         if (c.address) document.getElementById("deliveryAddress").value = c.address;
         if (c.payment) document.getElementById("deliveryPayment").value = c.payment;
       } catch (e) {}
     }
+    actualizarEnvio();
 
     deliveryModal.classList.remove("hidden");
     setTimeout(() => {
@@ -286,6 +283,17 @@ function setupEventListeners() {
   }
   if (deliveryBackdrop) {
     deliveryBackdrop.addEventListener("click", closeDeliveryModal);
+  }
+
+  // Envío aproximado según el destino
+  const deliveryProvince = document.getElementById("deliveryProvince");
+  if (deliveryProvince && window.EnvioTiffany) {
+    const E = window.EnvioTiffany;
+    deliveryProvince.innerHTML = `<option value="">Elige…</option><option>${E.GUAYAQUIL}</option>` +
+      E.PROVINCIAS.map(p => `<option value="${p}">${p === "Guayas" ? "Guayas (fuera de Guayaquil)" : p}</option>`).join("");
+    deliveryProvince.addEventListener("change", actualizarEnvio);
+    document.getElementById("deliveryCity").addEventListener("input", actualizarEnvio);
+    E.cargar(supabaseClient).then(actualizarEnvio);
   }
 
   if (deliveryForm) {
@@ -982,6 +990,59 @@ function closeCart() {
   }, 300);
 }
 
+// ----------------- ENVÍO APROXIMADO -----------------
+
+function totalesCarrito() {
+  const porProducto = {};
+  state.cart.forEach(item => {
+    const baseId = item.baseProductId || item.id;
+    porProducto[baseId] = (porProducto[baseId] || 0) + item.qty;
+  });
+  return state.cart.reduce((t, item) => {
+    t.unidades += item.qty;
+    t.productos += getItemTier(item, porProducto[item.baseProductId || item.id]).price * item.qty;
+    return t;
+  }, { unidades: 0, productos: 0 });
+}
+
+// Destino elegido y su envío; null si todavía no elige a dónde se envía
+function envioActual() {
+  const E = window.EnvioTiffany;
+  const provincia = (document.getElementById("deliveryProvince") || {}).value || "";
+  if (!E || !provincia) return null;
+  const ciudad = provincia === E.GUAYAQUIL ? "Guayaquil" : document.getElementById("deliveryCity").value.trim();
+  return { provincia, ...E.calcular({ provincia, ciudad, unidades: totalesCarrito().unidades }) };
+}
+
+function actualizarEnvio() {
+  const caja = document.getElementById("deliveryShippingText");
+  if (!caja) return;
+  const E = window.EnvioTiffany;
+  const provincia = document.getElementById("deliveryProvince").value;
+  // Dentro de Guayaquil no hace falta escribir la ciudad
+  const esGye = !!E && provincia === E.GUAYAQUIL;
+  document.getElementById("deliveryCityBox").classList.toggle("hidden", esGye);
+  document.getElementById("deliveryCity").required = !esGye;
+
+  const { productos } = totalesCarrito();
+  const envio = envioActual();
+  const nota = document.getElementById("deliveryShippingNote");
+  document.getElementById("deliveryProductsText").textContent = `$${productos.toFixed(2)}`;
+  document.getElementById("deliveryOrderTotalText").textContent = `$${(productos + ((envio && envio.valor) || 0)).toFixed(2)}`;
+  if (!envio) {
+    caja.textContent = "Elige tu provincia";
+    nota.textContent = "";
+  } else if (envio.valor === null) {
+    caja.textContent = "Por confirmar";
+    nota.textContent = envio.motivo === "peso"
+      ? `Tu pedido es grande y la caja pesa más: el envío va desde $${envio.desde.toFixed(2)}. Te confirmamos el valor por WhatsApp antes de que pagues.`
+      : "El envío a tu destino se cotiza aparte. Te confirmamos el valor por WhatsApp antes de que pagues.";
+  } else {
+    caja.textContent = `$${envio.valor.toFixed(2)}`;
+    nota.textContent = "El envío es aproximado. Si cambia por el peso o el destino, te avisamos por WhatsApp antes de que pagues.";
+  }
+}
+
 // ----------------- CHECKOUT WHATSAPP CON DESGLOSE DE 3 PRECIOS -----------------
 
 function handleWhatsAppCheckout() {
@@ -998,14 +1059,19 @@ function handleWhatsAppCheckout() {
 
   const name = nameInput ? nameInput.value.trim() : "Cliente";
   const phone = phoneInput ? phoneInput.value.trim() : "";
-  const city = cityInput ? cityInput.value.trim() : "Por coordinar";
+  const cityTyped = cityInput ? cityInput.value.trim() : "";
+  const envio = envioActual();
+  const province = envio ? envio.provincia : "";
+  let city = cityTyped || "Por coordinar";
+  if (envio && province === window.EnvioTiffany.GUAYAQUIL) city = "Guayaquil";
+  else if (province && !cityTyped.toLowerCase().includes(province.toLowerCase())) city = `${cityTyped} / ${province}`;
   const address = addressInput ? addressInput.value.trim() : "Por coordinar";
   const payment = paymentInput ? paymentInput.value : "Transferencia";
 
   // Guardar datos en el teléfono de la clienta "Por única vez"
   try {
     localStorage.setItem("tiffany_customer_data", JSON.stringify({
-      name, phone, city, address, payment
+      name, phone, city: cityTyped, province, address, payment
     }));
   } catch (e) {}
 
@@ -1034,12 +1100,20 @@ function handleWhatsAppCheckout() {
     }
   });
 
+  const costoEnvio = (envio && envio.valor) || 0;
+  const totalConEnvio = Math.round((grandTotal + costoEnvio) * 100) / 100;
+  let textoEnvio = "", notaTotal = "";
+  if (envio) {
+    textoEnvio = `🧾 *Productos:* $${grandTotal.toFixed(2)}\n🚚 *Envío aproximado (${envio.destino}):* ${envio.valor === null ? "por confirmar" : "$" + envio.valor.toFixed(2)}\n`;
+    notaTotal = envio.valor === null ? " + envío por confirmar" : " (con envío aproximado)";
+  }
+
   // Mensaje estructurado para Bot Tiffany en n8n
   const message = 
 `🛍️ *NUEVO PEDIDO - TIFFANY COSMETIC*
 ----------------------------------------
 ${itemsText}----------------------------------------
-💰 *TOTAL A PAGAR:* *$${grandTotal.toFixed(2)}*
+${textoEnvio}💰 *TOTAL A PAGAR:* *$${totalConEnvio.toFixed(2)}*${notaTotal}
 📋 *Escala Aplicada:* Descuento por volumen según cantidad
 
 👤 *DATOS DEL CLIENTE:*
@@ -1073,10 +1147,11 @@ ${itemsText}----------------------------------------
       ciudad_cliente: city,
       direccion_cliente: address,
       metodo_pago: payment,
-      total_pagar: grandTotal,
+      total_pagar: totalConEnvio,
       detalle_productos: {
         telefono: phone,
-        items: orderItems
+        items: orderItems,
+        ...(envio ? { envio: { valor: envio.valor, destino: envio.destino, estimado: true } } : {})
       },
       estado_pedido: 'pendiente'
     };

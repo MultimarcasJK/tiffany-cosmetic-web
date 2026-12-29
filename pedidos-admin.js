@@ -35,6 +35,10 @@
     if (d && typeof d === "object" && Array.isArray(d.items)) return d.items;
     return [];
   }
+  // Envío del pedido: { valor (null = por confirmar), destino, estimado } o null
+  const envioDe = (o) => { const d = o.detalle_productos; return d && !Array.isArray(d) && d.envio && typeof d.envio === "object" ? d.envio : null; };
+  const costoEnvio = (o) => Math.max(0, parseFloat((envioDe(o) || {}).valor) || 0);
+  const envioPorConfirmar = (o) => { const e = envioDe(o); return !!e && (e.valor === null || e.valor === undefined); };
   function linkWhatsApp(tel) {
     const limpio = String(tel || "").replace(/[^0-9]/g, "");
     if (!limpio) return "";
@@ -123,7 +127,7 @@
           </td>
           <td class="py-2.5 px-4 text-stone-600">${esc(o.ciudad_cliente || "")}</td>
           <td class="py-2.5 px-4 max-w-xs truncate text-stone-700" title="${esc(resumenItems)}">${esc(resumenItems) || "-"}</td>
-          <td class="py-2.5 px-4 text-right font-bold text-stone-900">${dinero(o.total_pagar)}</td>
+          <td class="py-2.5 px-4 text-right font-bold text-stone-900">${dinero(o.total_pagar)}${envioPorConfirmar(o) ? `<div class="text-[10px] font-semibold text-amber-700 whitespace-nowrap">+ envío por confirmar</div>` : costoEnvio(o) ? `<div class="text-[10px] font-normal text-stone-500 whitespace-nowrap">con envío ${dinero(costoEnvio(o))}</div>` : ""}</td>
           <td class="py-2.5 px-4">
             <select data-cambiar-estado="${esc(o.id)}" ${bloqueado ? "disabled" : ""} class="border rounded-lg px-1.5 py-1 text-[11px] font-bold ${estadoDe(o).clase}">${opciones}</select>
           </td>
@@ -243,6 +247,11 @@
       if (selectEl) selectEl.value = anterior;
       return;
     }
+    if (["pagado", "enviado"].includes(nuevo) && envioPorConfirmar(o) &&
+        !confirm("Este pedido tiene el envío por confirmar y todavía no está sumado al total.\n\n¿Seguir sin agregarlo?")) {
+      if (selectEl) selectEl.value = anterior;
+      return;
+    }
     const C = window.CobrosAdmin;
     const saldo = C && C.estaListo() ? C.saldoDe(o) : 0;
     let cobro = null; // { metodo } si ya pagó, { debe: true } si queda debiendo
@@ -264,6 +273,49 @@
     renderTodo();
     refrescarStock();
     if (!document.getElementById("orderDetailModal").classList.contains("hidden")) abrirDetalle(o.id);
+  }
+
+  // ---------- envío del pedido ----------
+  function htmlEnvio(o) {
+    if (o.estado_pedido === "cancelado") return "";
+    const e = envioDe(o), porConfirmar = envioPorConfirmar(o), tiene = !!e && !porConfirmar;
+    const E = window.EnvioTiffany;
+    const unidades = itemsDe(o).reduce((s, i) => s + (parseInt(i.cantidad) || 0), 0);
+    const sug = E.calcular({ provincia: E.adivinar(o.ciudad_cliente), ciudad: o.ciudad_cliente, unidades });
+    const sugerido = sug.valor ?? sug.desde ?? null;
+    const texto = porConfirmar ? `<b class="text-amber-800">Por confirmar</b>: el cliente espera que le digas cuánto es.`
+      : tiene ? `El cliente paga <b>${dinero(e.valor)}</b>${e.estimado ? " (aproximado que vio en la tienda)" : ""}.`
+      : "Este pedido no tiene envío.";
+    return `
+      <div class="rounded-xl border p-3 space-y-2 ${porConfirmar ? "bg-amber-50 border-amber-200" : "bg-white border-stone-200"}">
+        <div>🚚 <b>Envío</b> · ${texto}</div>
+        ${puedeP("estado") ? `
+        <div class="flex flex-wrap items-center gap-2">
+          <label class="flex items-center gap-1 font-bold">$ <input id="odEnvio" type="number" min="0" step="0.01" aria-label="Valor del envío" value="${tiene ? (parseFloat(e.valor) || 0).toFixed(2) : sugerido === null ? "" : sugerido.toFixed(2)}" class="w-24 border border-stone-200 rounded-lg p-1.5 text-right"></label>
+          <button type="button" id="odEnvioGuardar" class="px-3 py-1.5 bg-pink-600 hover:bg-pink-700 text-white rounded-lg font-bold">${tiene ? "Cambiar envío" : "Agregar envío"}</button>
+          ${e ? `<button type="button" id="odEnvioQuitar" class="px-2 py-1.5 text-stone-500 hover:text-red-600 font-semibold">Quitar</button>` : ""}
+          <a href="${window.EnviosAdmin.COTIZADOR}" target="_blank" rel="noopener" class="text-pink-700 font-semibold hover:underline">Cotizar en Servientrega ↗</a>
+        </div>
+        <p class="text-[11px] text-stone-400">Se suma a lo que debe el cliente. Lo que te cobre Servientrega anótalo en Gastos, categoría Envíos.</p>` : ""}
+      </div>`;
+  }
+
+  // valor = número, o null para quitar el envío
+  async function guardarEnvio(o, valor) {
+    // Se lee el pedido recién de Supabase para no pisar un cambio hecho en otro equipo
+    const { data: act, error: e1 } = await sb.from("pedidos").select("total_pagar, detalle_productos").eq("id", o.id).single();
+    if (e1) { alert("No se pudo leer el pedido: " + e1.message); return; }
+    const d = act.detalle_productos;
+    const detalle = Array.isArray(d) ? { items: d } : { ...(d || {}) };
+    const productos = (parseFloat(act.total_pagar) || 0) - costoEnvio(act);
+    delete detalle.envio;
+    if (valor !== null) detalle.envio = { valor, estimado: false };
+    const cambios = { total_pagar: Math.round((productos + (valor || 0)) * 100) / 100, detalle_productos: detalle };
+    const { data, error } = await sb.from("pedidos").update(cambios).eq("id", o.id).select("id");
+    if (error || !data || !data.length) { alert("No se pudo guardar el envío" + (error ? ": " + error.message : ". Revisa que tengas permiso para editar pedidos.")); return; }
+    Object.assign(o, cambios);
+    renderTodo();
+    abrirDetalle(o.id);
   }
 
   function abrirDetalle(id) {
@@ -312,8 +364,10 @@
           <tr><th class="py-1.5 pr-2">Producto</th><th class="py-1.5 px-2 text-center">Cant.</th><th class="py-1.5 px-2 text-right">Precio</th><th class="py-1.5 pl-2 text-right">Subtotal</th></tr>
         </thead>
         <tbody class="divide-y divide-stone-100">${filas || `<tr><td colspan="4" class="py-3 text-stone-400">Sin productos registrados.</td></tr>`}</tbody>
-        <tfoot><tr><td colspan="3" class="pt-2 text-right font-bold">TOTAL</td><td class="pt-2 pl-2 text-right font-bold text-sm">${dinero(o.total_pagar)}</td></tr></tfoot>
+        <tfoot>${envioDe(o) ? `<tr><td colspan="3" class="pt-2 text-right text-stone-600">Envío</td><td class="pt-2 pl-2 text-right">${envioPorConfirmar(o) ? "por confirmar" : dinero(costoEnvio(o))}</td></tr>` : ""}<tr><td colspan="3" class="pt-2 text-right font-bold">TOTAL</td><td class="pt-2 pl-2 text-right font-bold text-sm">${dinero(o.total_pagar)}</td></tr></tfoot>
       </table>
+
+      ${htmlEnvio(o)}
 
       ${window.CobrosAdmin ? window.CobrosAdmin.htmlDetalle(o) : ""}
 
@@ -334,6 +388,19 @@
     body.querySelectorAll("[data-estado-detalle]").forEach(b => b.addEventListener("click", () => cambiarEstado(o.id, b.dataset.estadoDetalle)));
     const sc = body.querySelector("[data-solicitar-cancelar]");
     if (sc) sc.addEventListener("click", () => solicitarCancelacion(o));
+    const btnEnvio = document.getElementById("odEnvioGuardar"), btnQuitar = document.getElementById("odEnvioQuitar");
+    if (btnEnvio) btnEnvio.addEventListener("click", async () => {
+      const v = parseFloat(document.getElementById("odEnvio").value);
+      if (!(v >= 0)) { alert("Escribe cuánto paga el cliente por el envío."); return; }
+      btnEnvio.disabled = true;
+      await guardarEnvio(o, Math.round(v * 100) / 100);
+      btnEnvio.disabled = false;
+    });
+    if (btnQuitar) btnQuitar.addEventListener("click", async () => {
+      btnQuitar.disabled = true;
+      await guardarEnvio(o, null);
+      btnQuitar.disabled = false;
+    });
     document.getElementById("odGuardarNotas").addEventListener("click", async (ev) => {
       const notas = document.getElementById("odNotas").value.trim();
       ev.target.disabled = true;
@@ -432,8 +499,9 @@
     return { paga, cambio: dif };
   }
 
+  const envioNuevo = () => Math.max(0, Math.round((parseFloat(document.getElementById("noEnvio").value) || 0) * 100) / 100);
   function calcularTotal() {
-    const total = leerLineas().reduce((s, i) => s + i.subtotal, 0);
+    const total = leerLineas().reduce((s, i) => s + i.subtotal, 0) + envioNuevo();
     document.getElementById("noTotal").textContent = dinero(total);
     calcularCambio(total);
     return total;
@@ -475,7 +543,7 @@
       direccion_cliente: document.getElementById("noAddress").value.trim(),
       metodo_pago: document.getElementById("noPayment").value,
       total_pagar: total,
-      detalle_productos: { telefono, items },
+      detalle_productos: { telefono, items, ...(envioNuevo() ? { envio: { valor: envioNuevo(), estimado: false } } : {}) },
       estado_pedido: document.getElementById("noStatus").value,
       origen: document.getElementById("noOrigin").value,
       notas_internas: document.getElementById("noNotes").value.trim() || null
@@ -547,6 +615,7 @@
       poner("noName", c.nombre); poner("noCity", c.ciudad); poner("noAddress", c.direccion);
     });
     document.getElementById("noAddLine").addEventListener("click", agregarLinea);
+    document.getElementById("noEnvio").addEventListener("input", () => calcularTotal());
     document.getElementById("noPaga").addEventListener("input", () => calcularTotal());
     document.getElementById("newOrderForm").addEventListener("submit", guardarNuevoPedido);
 

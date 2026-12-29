@@ -7,12 +7,13 @@
 // Si cambias app.js, sube el ?v= de <script src="app.js?v=..."> en index.html:
 // asi la app instalada en los celulares se recarga sola con la version nueva.
 // Solo sube VERSION si agregas o quitas archivos de la lista PRECARGA.
-const VERSION = 'tiffany-v4';
+const VERSION = 'tiffany-v5';
 
 const PRECARGA = [
   './',
   './index.html',
   './app.js',
+  './envio.js',
   './products-data.js',
   './valquin-aromas.js',
   './instalar-app.js',
