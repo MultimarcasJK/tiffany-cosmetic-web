@@ -5,6 +5,7 @@
 // =====================================================================
 window.EnvioTiffany = (function () {
   const GUAYAQUIL = "Guayaquil (ciudad)";
+  const RETIRO = "Retiro en el local"; // el cliente lo recoge: no paga envío
   const PROVINCIAS = ["Azuay", "Bolívar", "Cañar", "Carchi", "Chimborazo", "Cotopaxi", "El Oro", "Esmeraldas", "Galápagos", "Guayas",
     "Imbabura", "Loja", "Los Ríos", "Manabí", "Morona Santiago", "Napo", "Orellana", "Pastaza", "Pichincha", "Santa Elena",
     "Santo Domingo de los Tsáchilas", "Sucumbíos", "Tungurahua", "Zamora Chinchipe"];
@@ -69,6 +70,7 @@ window.EnvioTiffany = (function () {
 
   // -> { valor: número o null (por confirmar), destino, motivo }
   function calcular({ provincia, ciudad, unidades }) {
+    if (provincia === RETIRO) return { valor: 0, destino: RETIRO, motivo: "", retiro: true };
     const c = norm(ciudad), p = norm(provincia);
     const esGye = provincia === GUAYAQUIL || ((!p || p === "guayas") && contiene(c, "guayaquil"));
     const especial = !esGye && tarifas.especiales.some(e => { const n = norm(e); return n === p || contiene(c, n); });
@@ -79,5 +81,5 @@ window.EnvioTiffany = (function () {
     return { valor, destino, motivo: "" };
   }
 
-  return { GUAYAQUIL, PROVINCIAS, POR_DEFECTO, cargar, calcular, adivinar, limpiar, tarifas: () => tarifas, usar: (t) => { tarifas = limpiar(t); } };
+  return { GUAYAQUIL, RETIRO, PROVINCIAS, POR_DEFECTO, cargar, calcular, adivinar, limpiar, tarifas: () => tarifas, usar: (t) => { tarifas = limpiar(t); } };
 })();
