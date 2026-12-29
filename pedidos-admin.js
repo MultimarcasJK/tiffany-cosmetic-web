@@ -118,7 +118,7 @@
       const opciones = opcionesEstado(o);
       const bloqueado = !puedeP("estado") || (!admin() && o.estado_pedido === "cancelado");
       return `
-        <tr class="hover:bg-stone-50/80 transition-colors ${o.estado_pedido === "cancelado" ? "opacity-50" : ""}">
+        <tr class="hover:bg-stone-50/80 transition-colors ${o.estado_pedido === "cancelado" && !porDevolver(o) ? "opacity-50" : ""}">
           <td class="py-2.5 px-4 font-mono text-stone-500">#${esc(corto(o.id))}</td>
           <td class="py-2.5 px-4 whitespace-nowrap text-stone-500 text-[11px]">${esc(fechaCorta(fechaDe(o)))}</td>
           <td class="py-2.5 px-4 font-bold text-stone-900">
@@ -130,6 +130,7 @@
           <td class="py-2.5 px-4 text-right font-bold text-stone-900">${dinero(o.total_pagar)}${envioPorConfirmar(o) ? `<div class="text-[10px] font-semibold text-amber-700 whitespace-nowrap">+ envío por confirmar</div>` : costoEnvio(o) ? `<div class="text-[10px] font-normal text-stone-500 whitespace-nowrap">con envío ${dinero(costoEnvio(o))}</div>` : ""}</td>
           <td class="py-2.5 px-4">
             <select data-cambiar-estado="${esc(o.id)}" ${bloqueado ? "disabled" : ""} class="border rounded-lg px-1.5 py-1 text-[11px] font-bold ${estadoDe(o).clase}">${opciones}</select>
+            ${porDevolver(o) ? `<div class="mt-1 text-[10px] font-bold text-amber-800 whitespace-nowrap">⚠️ Dinero por devolver ${dinero(porDevolver(o))}</div>` : ""}
           </td>
           <td class="py-2.5 px-4 text-right">
             <button type="button" data-ver-pedido="${esc(o.id)}" class="px-2 py-1 bg-stone-100 hover:bg-stone-200 rounded-lg font-bold text-stone-700">Ver</button>
@@ -234,6 +235,107 @@
     });
   }
 
+  // ---------- cancelar un pedido que tiene pagos ----------
+  const porDevolver = (o) => { const C = window.CobrosAdmin; return C && C.estaListo() ? C.porDevolverDe(o) : 0; };
+
+  // Pregunta qué pasó con el dinero. Devuelve null si se cerró sin elegir, o
+  // { accion: "nada" | "borrar" | "devolver" | "pendiente", pagos, cuenta }.
+  // Sin pagos registrados solo pide confirmar.
+  async function preguntarCancelacion(o) {
+    const C = window.CobrosAdmin, K = window.CuentasAdmin;
+    if (C) await C.cargar(); // por si el pago se anotó en otro equipo
+    const yaCancelado = o.estado_pedido === "cancelado";
+    const pagosPedido = C && C.estaListo() ? C.getPagos().filter(p => String(p.pedido_id) === String(o.id)) : [];
+    const neto = Math.round(pagosPedido.reduce((s, p) => s + (parseFloat(p.monto) || 0), 0) * 100) / 100;
+    if (neto <= 0.009) {
+      if (yaCancelado) return { accion: "nada" };
+      const aviso = C && !C.estaListo() ? "\n\nNo se pudieron leer los pagos: revisa después en Cobros si este pedido tiene dinero registrado." : "";
+      return confirm(`¿Cancelar el pedido #${corto(o.id)} de ${o.nombre_cliente || "cliente"}?\n\nEl stock vuelve solo.${aviso}`) ? { accion: "nada" } : null;
+    }
+    const conCuentas = !!(K && K.estaListo());
+    const cuentaDe = (p) => (conCuentas && p.cuenta_id != null && K.nombreDe(p.cuenta_id)) || "sin cuenta";
+    return new Promise((resolve) => {
+      const capa = document.createElement("div");
+      capa.id = "cancelarDineroModal";
+      capa.className = "fixed inset-0 overflow-y-auto bg-stone-900/60 backdrop-blur-sm flex items-start sm:items-center justify-center p-4";
+      capa.style.zIndex = "70";
+      const opcion = (accion, titulo, detalle, clase) => `
+        <button type="button" data-dinero="${accion}" class="w-full text-left px-4 py-3 rounded-xl border ${clase}">
+          <span class="block font-bold">${titulo}</span><span class="block text-xs opacity-80 mt-0.5">${detalle}</span></button>`;
+      capa.innerHTML = `
+        <div role="dialog" aria-modal="true" aria-labelledby="cancelarDineroTitulo" class="bg-white rounded-2xl shadow-2xl w-full max-w-md p-5 space-y-3 text-sm">
+          <div>
+            <h3 id="cancelarDineroTitulo" class="text-base font-bold text-stone-900">¿Qué pasó con los ${dinero(neto)}?</h3>
+            <p class="text-xs text-stone-500 mt-1">${yaCancelado ? "El pedido" : "Vas a cancelar el pedido"} #${esc(corto(o.id))} de <b class="text-stone-900">${esc(o.nombre_cliente || "cliente")}</b>${yaCancelado ? " está cancelado y" : ", que"} tiene este dinero registrado:</p>
+          </div>
+          <div class="bg-stone-50 rounded-xl p-3 space-y-1 text-xs">
+            ${pagosPedido.map(p => `<div class="flex justify-between gap-2"><span class="text-stone-600">${esc(new Date(p.fecha).toLocaleDateString("es-EC", { day: "numeric", month: "short" }))} · ${esc(p.metodo)} · ${esc(cuentaDe(p))}</span><b class="${p.monto < 0 ? "text-red-600" : "text-emerald-700"}">${dinero(p.monto)}</b></div>`).join("")}
+          </div>
+          <div class="space-y-2">
+            ${opcion("borrar", "❌ Nunca entró, fue un error", pagosPedido.length > 1 ? `Borra los ${pagosPedido.length} registros de arriba y la cuenta se corrige.` : "Borra ese cobro y la cuenta se corrige.", "border-red-200 bg-red-50 hover:bg-red-100 text-red-900")}
+            <div class="space-y-1.5">
+              ${opcion("devolver", "↩️ Se lo devolví al cliente", `Deja el cobro y anota hoy la devolución de ${dinero(neto)}.`, "border-[#e9bfdf] bg-[#fdf3f8] hover:bg-pink-100 text-stone-900")}
+              ${conCuentas ? `<label class="flex items-center gap-2 text-xs text-stone-600 pl-4">Salió de <select data-dinero-cuenta class="flex-1 min-w-0 border border-stone-200 rounded-lg p-1.5">${K.opcionesHtml(null, "la misma cuenta donde entró")}</select></label>` : ""}
+            </div>
+            ${opcion("pendiente", "⏳ Todavía lo tengo", "No toca la cuenta. El pedido queda con el aviso “Dinero por devolver”.", "border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-900")}
+          </div>
+          <button type="button" data-dinero-volver class="w-full py-2 text-stone-500 hover:text-stone-900 font-semibold">Volver sin cambiar nada</button>
+        </div>`;
+      const cerrar = (r) => { document.removeEventListener("keydown", tecla, true); capa.remove(); resolve(r); };
+      const tecla = (e) => { if (e.key === "Escape") { e.stopPropagation(); cerrar(null); } };
+      capa.addEventListener("click", (e) => {
+        const b = e.target.closest("[data-dinero]");
+        if (b) {
+          const sel = capa.querySelector("[data-dinero-cuenta]");
+          return cerrar({ accion: b.dataset.dinero, pagos: pagosPedido, cuenta: sel && sel.value ? Number(sel.value) : null });
+        }
+        if (e.target === capa || e.target.closest("[data-dinero-volver]")) cerrar(null);
+      });
+      document.addEventListener("keydown", tecla, true);
+      document.body.appendChild(capa);
+      capa.querySelector("[data-dinero-volver]").focus();
+    });
+  }
+
+  // Corrige los pagos según lo elegido. Se llama con el pedido ya cancelado:
+  // si algo falla, el pedido queda con el aviso "Dinero por devolver".
+  async function aplicarDinero(o, r) {
+    const C = window.CobrosAdmin, K = window.CuentasAdmin;
+    if (!r || !["borrar", "devolver"].includes(r.accion)) return;
+    let error = null;
+    if (r.accion === "borrar") {
+      const res = await sb.from("pagos").delete().in("id", r.pagos.map(p => p.id)).select("id");
+      error = res.error || ((res.data || []).length < r.pagos.length ? { message: "no se borraron todos los cobros." } : null);
+      const borrados = new Set((res.data || []).map(x => String(x.id)));
+      const fotos = r.pagos.filter(p => p.comprobante && borrados.has(String(p.id))).map(p => p.comprobante);
+      if (fotos.length) await sb.storage.from("comprobantes").remove(fotos);
+    } else {
+      // Una devolución por cada cuenta donde entró el dinero, o una sola desde la cuenta elegida
+      const conCuentas = !!(K && K.estaListo());
+      const grupos = {};
+      r.pagos.forEach(p => {
+        const cuenta = r.cuenta ?? p.cuenta_id ?? null;
+        const g = grupos[cuenta] = grupos[cuenta] || { cuenta, metodo: r.cuenta ? K.nombreDe(r.cuenta) : p.metodo, monto: 0 };
+        g.monto += parseFloat(p.monto) || 0;
+      });
+      const filas = Object.values(grupos).map(g => ({ ...g, monto: Math.round(g.monto * 100) / 100 })).filter(g => g.monto !== 0)
+        .map(g => ({ pedido_id: o.id, monto: -g.monto, metodo: g.metodo, nota: "Devolución por pedido cancelado", ...(conCuentas ? { cuenta_id: g.cuenta } : {}) }));
+      if (filas.length) error = (await sb.from("pagos").insert(filas)).error;
+    }
+    if (error) alert("El pedido está cancelado, pero no se pudo corregir el dinero: " + error.message + "\n\nEl pedido queda con el aviso \"Dinero por devolver\" para que lo intentes otra vez.");
+    await C.cargar();
+    if (K) await K.cargar();
+  }
+
+  // Desde el aviso de un pedido ya cancelado
+  async function resolverDinero(o) {
+    const r = await preguntarCancelacion(o);
+    if (!r) return;
+    await aplicarDinero(o, r);
+    renderTodo();
+    abrirDetalle(o.id);
+  }
+
   // ---------- acciones ----------
   async function cambiarEstado(id, nuevo, selectEl) {
     const o = orders.find(x => String(x.id) === String(id));
@@ -243,9 +345,14 @@
       if (selectEl) selectEl.value = anterior;
       return solicitarCancelacion(o);
     }
-    if (nuevo === "cancelado" && !confirm(`¿Cancelar el pedido #${corto(id)} de ${o.nombre_cliente || "cliente"}?`)) {
-      if (selectEl) selectEl.value = anterior;
-      return;
+    if (nuevo === "cancelado" && anterior === "cancelado") return;
+    let dineroCancelado = null; // qué pasó con lo que ya había pagado
+    if (nuevo === "cancelado") {
+      dineroCancelado = await preguntarCancelacion(o);
+      if (!dineroCancelado) {
+        if (selectEl) selectEl.value = anterior;
+        return;
+      }
     }
     if (["pagado", "enviado"].includes(nuevo) && envioPorConfirmar(o) &&
         !confirm("Este pedido tiene el envío por confirmar y todavía no está sumado al total.\n\n¿Seguir sin agregarlo?")) {
@@ -270,6 +377,7 @@
     }
     o.estado_pedido = nuevo;
     if (cobro && cobro.metodo) await registrarSaldoComoPagado(o, cobro.metodo);
+    if (dineroCancelado) await aplicarDinero(o, dineroCancelado);
     renderTodo();
     refrescarStock();
     if (!document.getElementById("orderDetailModal").classList.contains("hidden")) abrirDetalle(o.id);
@@ -369,6 +477,12 @@
 
       ${htmlEnvio(o)}
 
+      ${porDevolver(o) ? `
+      <div class="rounded-xl border border-amber-200 bg-amber-50 p-3 flex flex-wrap items-center justify-between gap-2 text-amber-900">
+        <span>⚠️ <b>Dinero por devolver: ${dinero(porDevolver(o))}</b><br>Este pedido está cancelado y su pago sigue en la cuenta.</span>
+        ${admin() ? `<button type="button" id="odResolverDinero" class="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg font-bold">Resolver</button>` : ""}
+      </div>` : ""}
+
       ${window.CobrosAdmin ? window.CobrosAdmin.htmlDetalle(o) : ""}
 
       <label class="block space-y-1">
@@ -388,6 +502,8 @@
     body.querySelectorAll("[data-estado-detalle]").forEach(b => b.addEventListener("click", () => cambiarEstado(o.id, b.dataset.estadoDetalle)));
     const sc = body.querySelector("[data-solicitar-cancelar]");
     if (sc) sc.addEventListener("click", () => solicitarCancelacion(o));
+    const btnDinero = document.getElementById("odResolverDinero");
+    if (btnDinero) btnDinero.addEventListener("click", () => resolverDinero(o));
     const btnEnvio = document.getElementById("odEnvioGuardar"), btnQuitar = document.getElementById("odEnvioQuitar");
     if (btnEnvio) btnEnvio.addEventListener("click", async () => {
       const v = parseFloat(document.getElementById("odEnvio").value);
@@ -629,7 +745,7 @@
     });
   }
 
-  window.PedidosAdmin = { setup, render, ESTADOS, abrirDetalle, nuevoPedido: abrirNuevoPedido, registrarSaldoComoPagado };
+  window.PedidosAdmin = { setup, render, ESTADOS, abrirDetalle, nuevoPedido: abrirNuevoPedido, registrarSaldoComoPagado, preguntarCancelacion, aplicarDinero };
   // admin.html llama a renderOrdersTable() cada vez que llegan los pedidos de Supabase
   window.renderOrdersTable = renderTodo;
 })();

@@ -70,7 +70,7 @@
     pagos.forEach(p => {
       if (p.cuenta_id == null && !todo) return;
       out.push({ dia: diaDe(p.fecha), hora: horaDe(p.fecha), cuenta: p.cuenta_id, monto: r2(p.monto), clase: "cobro", op: r2(p.monto) < 0 ? "Devolución" : "Cobro de pedido", ref: p.referencia || "",
-        concepto: `Cobro pedido #${corto(p.pedido_id)}`, detalle: [nombresPedido[p.pedido_id], p.metodo].filter(Boolean).join(" · "),
+        concepto: `${r2(p.monto) < 0 ? "Devolución" : "Cobro"} pedido #${corto(p.pedido_id)}`, detalle: [nombresPedido[p.pedido_id], p.metodo].filter(Boolean).join(" · "),
         pedido: p.pedido_id, pago: p.id, orden: p.id });
     });
     gastos.forEach(g => {

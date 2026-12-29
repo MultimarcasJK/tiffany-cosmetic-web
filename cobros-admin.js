@@ -32,6 +32,8 @@
     if ((o.estado_pedido || "pendiente") === "cancelado") return 0;
     return Math.round(((parseFloat(o.total_pagar) || 0) - pagadoDe(o)) * 100) / 100;
   }
+  // Pedido cancelado cuyo pago sigue registrado: ese dinero hay que devolverlo
+  const porDevolverDe = (o) => o.estado_pedido === "cancelado" ? Math.max(0, Math.round(pagadoDe(o) * 100) / 100) : 0;
   const lista = () => (typeof orders === "undefined" ? [] : orders);
   const cuentasListas = () => !!(window.CuentasAdmin && window.CuentasAdmin.estaListo());
 
@@ -51,6 +53,7 @@
     pagos.forEach(p => { (porPedido[p.pedido_id] = porPedido[p.pedido_id] || []).push(p); });
     cargado = true;
     render();
+    if (window.PedidosAdmin) window.PedidosAdmin.render(); // aviso "Dinero por devolver"
     if (window.SistemaPanel) window.SistemaPanel.render();
   }
 
@@ -326,6 +329,6 @@
 
   window.CobrosAdmin = {
     setup, cargar, render, htmlDetalle, abrirPago,
-    pagadoDe, saldoDe, estaListo: () => listo, getPagos: () => pagos
+    pagadoDe, saldoDe, porDevolverDe, estaListo: () => listo, getPagos: () => pagos
   };
 })();
