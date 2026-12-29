@@ -37,6 +37,7 @@
   }
   // Envío del pedido: { valor (null = por confirmar), destino, estimado } o null
   const envioDe = (o) => { const d = o.detalle_productos; return d && !Array.isArray(d) && d.envio && typeof d.envio === "object" ? d.envio : null; };
+  const esRetiro = (o) => !!(envioDe(o) || {}).retiro; // lo recoge en el local
   const costoEnvio = (o) => Math.max(0, parseFloat((envioDe(o) || {}).valor) || 0);
   const envioPorConfirmar = (o) => { const e = envioDe(o); return !!e && (e.valor === null || e.valor === undefined); };
   function linkWhatsApp(tel) {
@@ -60,7 +61,7 @@
       if (filtro.desde && dia < filtro.desde) return false;
       if (filtro.hasta && dia > filtro.hasta) return false;
       if (t) {
-        const texto = [o.id, o.nombre_cliente, telefonoDe(o), o.ciudad_cliente, o.direccion_cliente, o.metodo_pago,
+        const texto = [o.id, o.nombre_cliente, telefonoDe(o), o.ciudad_cliente, o.direccion_cliente, esRetiro(o) ? "Retiro en el local" : "", o.metodo_pago,
           itemsDe(o).map(i => i.titulo + " " + (i.variante || "")).join(" ")].join(" ");
         if (!window.coincideBusqueda(texto, t)) return false;
       }
@@ -125,7 +126,7 @@
             <div>${esc(o.nombre_cliente || "Cliente")}${origen}</div>
             ${wa ? `<a href="${wa}" target="_blank" rel="noopener" class="inline-flex items-center gap-1 text-[11px] text-emerald-700 font-semibold hover:underline mt-0.5"><i data-lucide="message-circle" class="w-3 h-3"></i> ${esc(tel)}</a>` : ""}
           </td>
-          <td class="py-2.5 px-4 text-stone-600">${esc(o.ciudad_cliente || "")}</td>
+          <td class="py-2.5 px-4 text-stone-600">${esRetiro(o) ? `<span class="font-semibold text-violet-700 whitespace-nowrap">🏬 Retira en el local</span>` : esc(o.ciudad_cliente || "")}</td>
           <td class="py-2.5 px-4 max-w-xs truncate text-stone-700" title="${esc(resumenItems)}">${esc(resumenItems) || "-"}</td>
           <td class="py-2.5 px-4 text-right font-bold text-stone-900">${dinero(o.total_pagar)}${envioPorConfirmar(o) ? `<div class="text-[10px] font-semibold text-amber-700 whitespace-nowrap">+ envío por confirmar</div>` : costoEnvio(o) ? `<div class="text-[10px] font-normal text-stone-500 whitespace-nowrap">con envío ${dinero(costoEnvio(o))}</div>` : ""}</td>
           <td class="py-2.5 px-4">
@@ -386,12 +387,13 @@
   // ---------- envío del pedido ----------
   function htmlEnvio(o) {
     if (o.estado_pedido === "cancelado") return "";
-    const e = envioDe(o), porConfirmar = envioPorConfirmar(o), tiene = !!e && !porConfirmar;
+    const e = envioDe(o), porConfirmar = envioPorConfirmar(o), retiro = esRetiro(o), tiene = !!e && !porConfirmar && !retiro;
     const E = window.EnvioTiffany;
     const unidades = itemsDe(o).reduce((s, i) => s + (parseInt(i.cantidad) || 0), 0);
     const sug = E.calcular({ provincia: E.adivinar(o.ciudad_cliente), ciudad: o.ciudad_cliente, unidades });
-    const sugerido = sug.valor ?? sug.desde ?? null;
-    const texto = porConfirmar ? `<b class="text-amber-800">Por confirmar</b>: el cliente espera que le digas cuánto es.`
+    const sugerido = retiro ? null : sug.valor ?? sug.desde ?? null;
+    const texto = retiro ? "El cliente retira en el local, no paga envío. Si cambia de idea, agrégalo aquí."
+      : porConfirmar ? `<b class="text-amber-800">Por confirmar</b>: el cliente espera que le digas cuánto es.`
       : tiene ? `El cliente paga <b>${dinero(e.valor)}</b>${e.estimado ? " (aproximado que vio en la tienda)" : ""}.`
       : "Este pedido no tiene envío.";
     return `
@@ -401,7 +403,7 @@
         <div class="flex flex-wrap items-center gap-2">
           <label class="flex items-center gap-1 font-bold">$ <input id="odEnvio" type="number" min="0" step="0.01" aria-label="Valor del envío" value="${tiene ? (parseFloat(e.valor) || 0).toFixed(2) : sugerido === null ? "" : sugerido.toFixed(2)}" class="w-24 border border-stone-200 rounded-lg p-1.5 text-right"></label>
           <button type="button" id="odEnvioGuardar" class="px-3 py-1.5 bg-pink-600 hover:bg-pink-700 text-white rounded-lg font-bold">${tiene ? "Cambiar envío" : "Agregar envío"}</button>
-          ${e ? `<button type="button" id="odEnvioQuitar" class="px-2 py-1.5 text-stone-500 hover:text-red-600 font-semibold">Quitar</button>` : ""}
+          ${e && !retiro ? `<button type="button" id="odEnvioQuitar" class="px-2 py-1.5 text-stone-500 hover:text-red-600 font-semibold">Quitar</button>` : ""}
           <a href="${window.EnviosAdmin.COTIZADOR}" target="_blank" rel="noopener" class="text-pink-700 font-semibold hover:underline">Cotizar en Servientrega ↗</a>
         </div>
         <p class="text-[11px] text-stone-400">Se suma a lo que debe el cliente. Lo que te cobre Servientrega anótalo en Gastos, categoría Envíos.</p>` : ""}
@@ -451,7 +453,7 @@
         <div class="bg-[#fdf3f8] rounded-xl p-3 space-y-1">
           <div class="font-bold text-stone-900 text-sm">${esc(o.nombre_cliente || "Cliente")}</div>
           ${tel ? `<div>📱 ${esc(tel)}</div>` : ""}
-          <div>📍 ${esc(o.ciudad_cliente || "-")}</div>
+          <div>${esRetiro(o) ? "🏬 <b>Retira en el local</b>" : "📍 " + esc(o.ciudad_cliente || "-")}</div>
           <div class="text-stone-500">${esc(o.direccion_cliente || "")}</div>
         </div>
         <div class="bg-stone-50 rounded-xl p-3 space-y-1">
@@ -472,7 +474,7 @@
           <tr><th class="py-1.5 pr-2">Producto</th><th class="py-1.5 px-2 text-center">Cant.</th><th class="py-1.5 px-2 text-right">Precio</th><th class="py-1.5 pl-2 text-right">Subtotal</th></tr>
         </thead>
         <tbody class="divide-y divide-stone-100">${filas || `<tr><td colspan="4" class="py-3 text-stone-400">Sin productos registrados.</td></tr>`}</tbody>
-        <tfoot>${envioDe(o) ? `<tr><td colspan="3" class="pt-2 text-right text-stone-600">Envío</td><td class="pt-2 pl-2 text-right">${envioPorConfirmar(o) ? "por confirmar" : dinero(costoEnvio(o))}</td></tr>` : ""}<tr><td colspan="3" class="pt-2 text-right font-bold">TOTAL</td><td class="pt-2 pl-2 text-right font-bold text-sm">${dinero(o.total_pagar)}</td></tr></tfoot>
+        <tfoot>${envioDe(o) && !esRetiro(o) ? `<tr><td colspan="3" class="pt-2 text-right text-stone-600">Envío</td><td class="pt-2 pl-2 text-right">${envioPorConfirmar(o) ? "por confirmar" : dinero(costoEnvio(o))}</td></tr>` : ""}<tr><td colspan="3" class="pt-2 text-right font-bold">TOTAL</td><td class="pt-2 pl-2 text-right font-bold text-sm">${dinero(o.total_pagar)}</td></tr></tfoot>
       </table>
 
       ${htmlEnvio(o)}

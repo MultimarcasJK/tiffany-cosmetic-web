@@ -574,7 +574,7 @@
             </div>
           </div>
 
-          <div>
+          <div id="deliveryAddressBox">
             <label class="block font-bold text-stone-700 mb-1">Dirección de entrega o Referencia *</label>
             <input type="text" id="deliveryAddress" required placeholder="Ej: Av. Amazonas y República, Edificio Las Palmas piso 3" 
                    class="w-full bg-stone-50 border border-stone-200 rounded-xl px-3.5 py-2.5 text-stone-800 text-xs focus:bg-white focus:outline-none focus:border-brand-500 transition-all">
@@ -587,7 +587,7 @@
               <span id="deliveryProductsText">$0.00</span>
             </div>
             <div class="flex items-center justify-between text-stone-600">
-              <span>🚚 Envío aproximado:</span>
+              <span id="deliveryShippingLabel">🚚 Envío aproximado:</span>
               <span id="deliveryShippingText" class="font-bold text-stone-800">Elige tu provincia</span>
             </div>
             <div class="flex items-center justify-between text-stone-800 font-bold">
@@ -630,8 +630,8 @@
   <!-- 2. Fallback products data (works offline or locally via file://) -->
   <script src="products-data.js"></script>
   <!-- 3. Application Logic -->
-  <script src="envio.js?v=20261229-1"></script>
-  <script src="app.js?v=20261229-1"></script>
+  <script src="envio.js?v=20261229-2"></script>
+  <script src="app.js?v=20261229-2"></script>
 
   <!-- BOTON INSTALAR APP (aparece solo si el navegador permite instalar) -->
   <button id="installAppBtn" class="hidden fixed bottom-4 left-4 z-40 flex items-center gap-2 bg-white text-brand-700 border border-brand-200 shadow-lg rounded-full pl-3 pr-4 py-2.5 text-xs font-bold hover:bg-brand-50 transition-colors">

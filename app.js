@@ -289,7 +289,7 @@ function setupEventListeners() {
   const deliveryProvince = document.getElementById("deliveryProvince");
   if (deliveryProvince && window.EnvioTiffany) {
     const E = window.EnvioTiffany;
-    deliveryProvince.innerHTML = `<option value="">Elige…</option><option>${E.GUAYAQUIL}</option>` +
+    deliveryProvince.innerHTML = `<option value="">Elige…</option><option value="${E.RETIRO}">🏬 ${E.RETIRO}</option><option>${E.GUAYAQUIL}</option>` +
       E.PROVINCIAS.map(p => `<option value="${p}">${p === "Guayas" ? "Guayas (fuera de Guayaquil)" : p}</option>`).join("");
     deliveryProvince.addEventListener("change", actualizarEnvio);
     document.getElementById("deliveryCity").addEventListener("input", actualizarEnvio);
@@ -1021,8 +1021,13 @@ function actualizarEnvio() {
   const provincia = document.getElementById("deliveryProvince").value;
   // Dentro de Guayaquil no hace falta escribir la ciudad
   const esGye = !!E && provincia === E.GUAYAQUIL;
-  document.getElementById("deliveryCityBox").classList.toggle("hidden", esGye);
-  document.getElementById("deliveryCity").required = !esGye;
+  // Si retira en el local tampoco hace falta la dirección
+  const esRetiro = !!E && provincia === E.RETIRO;
+  document.getElementById("deliveryCityBox").classList.toggle("hidden", esGye || esRetiro);
+  document.getElementById("deliveryCity").required = !esGye && !esRetiro;
+  document.getElementById("deliveryAddressBox").classList.toggle("hidden", esRetiro);
+  document.getElementById("deliveryAddress").required = !esRetiro;
+  document.getElementById("deliveryShippingLabel").textContent = esRetiro ? "🏬 Retiro en el local:" : "🚚 Envío aproximado:";
 
   const { productos } = totalesCarrito();
   const envio = envioActual();
@@ -1032,6 +1037,9 @@ function actualizarEnvio() {
   if (!envio) {
     caja.textContent = "Elige tu provincia";
     nota.textContent = "";
+  } else if (envio.retiro) {
+    caja.textContent = "$0.00";
+    nota.textContent = "Retiras tu pedido en nuestro local, sin costo de envío. Coordinamos contigo por WhatsApp.";
   } else if (envio.valor === null) {
     caja.textContent = "Por confirmar";
     nota.textContent = envio.motivo === "peso"
@@ -1063,7 +1071,9 @@ function handleWhatsAppCheckout() {
   const envio = envioActual();
   const province = envio ? envio.provincia : "";
   let city = cityTyped || "Por coordinar";
-  if (envio && province === window.EnvioTiffany.GUAYAQUIL) city = "Guayaquil";
+  const retiro = !!(envio && envio.retiro);
+  if (retiro) city = ""; // queda vacío para no pisar la ciudad y dirección guardadas del cliente
+  else if (envio && province === window.EnvioTiffany.GUAYAQUIL) city = "Guayaquil";
   else if (province && !cityTyped.toLowerCase().includes(province.toLowerCase())) city = `${cityTyped} / ${province}`;
   const address = addressInput ? addressInput.value.trim() : "Por coordinar";
   const payment = paymentInput ? paymentInput.value : "Transferencia";
@@ -1103,7 +1113,9 @@ function handleWhatsAppCheckout() {
   const costoEnvio = (envio && envio.valor) || 0;
   const totalConEnvio = Math.round((grandTotal + costoEnvio) * 100) / 100;
   let textoEnvio = "", notaTotal = "";
-  if (envio) {
+  if (retiro) {
+    textoEnvio = `🧾 *Productos:* $${grandTotal.toFixed(2)}\n🏬 *Retiro en el local:* sin costo de envío\n`;
+  } else if (envio) {
     textoEnvio = `🧾 *Productos:* $${grandTotal.toFixed(2)}\n🚚 *Envío aproximado (${envio.destino}):* ${envio.valor === null ? "por confirmar" : "$" + envio.valor.toFixed(2)}\n`;
     notaTotal = envio.valor === null ? " + envío por confirmar" : " (con envío aproximado)";
   }
@@ -1119,8 +1131,7 @@ ${textoEnvio}💰 *TOTAL A PAGAR:* *$${totalConEnvio.toFixed(2)}*${notaTotal}
 👤 *DATOS DEL CLIENTE:*
 • *Nombre:* ${name}
 • *WhatsApp / Teléfono:* ${phone}
-• *Ciudad:* ${city}
-• *Dirección:* ${address}
+${retiro ? "• *Entrega:* 🏬 Retiro en el local" : `• *Ciudad:* ${city}\n• *Dirección:* ${address}`}
 • *Forma de pago:* ${payment}
 ----------------------------------------
 ✨ _Hola Tiffany, me gustaría confirmar mi pedido y coordinar el pago._`;
@@ -1145,13 +1156,13 @@ ${textoEnvio}💰 *TOTAL A PAGAR:* *$${totalConEnvio.toFixed(2)}*${notaTotal}
       nombre_cliente: name,
       telefono_cliente: phone,
       ciudad_cliente: city,
-      direccion_cliente: address,
+      direccion_cliente: retiro ? "" : address,
       metodo_pago: payment,
       total_pagar: totalConEnvio,
       detalle_productos: {
         telefono: phone,
         items: orderItems,
-        ...(envio ? { envio: { valor: envio.valor, destino: envio.destino, estimado: true } } : {})
+        ...(envio ? { envio: { valor: envio.valor, destino: envio.destino, ...(retiro ? { retiro: true } : { estimado: true }) } } : {})
       },
       estado_pedido: 'pendiente'
     };
