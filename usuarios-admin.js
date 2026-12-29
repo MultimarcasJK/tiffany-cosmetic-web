@@ -423,10 +423,13 @@
     if (!aprobar) { nota = prompt("¿Por qué la rechazas? (opcional, ella lo verá)", ""); if (nota === null) return; }
     if (aprobar && s.tipo === "cancelar_pedido") {
       const o = (orders || []).find(x => String(x.id) === String(s.pedido_id));
-      if (!confirm(`¿Cancelar el pedido #${corto(s.pedido_id)}${o ? " de " + (o.nombre_cliente || "cliente") : ""}?\n\nEl stock vuelve solo.`)) return;
+      // Si el pedido tiene pagos, pregunta qué pasó con el dinero
+      const dineroCancelado = await window.PedidosAdmin.preguntarCancelacion(o || { id: s.pedido_id });
+      if (!dineroCancelado) return;
       const { error } = await sb.from("pedidos").update({ estado_pedido: "cancelado" }).eq("id", s.pedido_id);
       if (error) { alert("No se pudo cancelar el pedido: " + error.message); return; }
       if (o) o.estado_pedido = "cancelado";
+      await window.PedidosAdmin.aplicarDinero(o || { id: s.pedido_id }, dineroCancelado);
     }
     if (aprobar && s.tipo === "descuento") {
       const ped = s.detalle && s.detalle.pedido;
@@ -495,7 +498,7 @@
         if (a.accion === "update" && d.estado_pedido) return `Cambió el pedido #${esc(corto(a.registro_id))} a <b>${esc(ESTADO_TXT[nuevo("estado_pedido")] || nuevo("estado_pedido"))}</b>`;
         if (a.accion === "delete") return `Borró el pedido #${esc(corto(a.registro_id))}`;
         return `Editó el pedido #${esc(corto(a.registro_id))}`;
-      case "pagos": return a.accion === "insert" ? `Registró un cobro de <b>${dinero(d.monto)}</b> (${esc(d.metodo || "")})` : a.accion === "delete" ? `Borró un cobro de ${dinero(d.monto)}` : "Editó un cobro";
+      case "pagos": return a.accion === "insert" && d.monto < 0 ? `Registró una devolución de <b>${dinero(-d.monto)}</b> (${esc(d.metodo || "")})` : a.accion === "insert" ? `Registró un cobro de <b>${dinero(d.monto)}</b> (${esc(d.metodo || "")})` : a.accion === "delete" ? `Borró un cobro de ${dinero(d.monto)}` : "Editó un cobro";
       case "movimientos_stock": {
         const t = { ingreso: "Ingresó", conteo: "Contó", ajuste: "Ajustó", venta: "Venta de", devolucion: "Devolución de" }[d.tipo] || "Movió";
         return `${t} <b>${d.cantidad > 0 && d.tipo !== "conteo" ? "+" : ""}${d.cantidad}</b> de ${esc(nprod(d.producto_id))}${d.tipo === "conteo" && d.stock_resultante != null ? ` (quedó en ${d.stock_resultante})` : ""}`;
