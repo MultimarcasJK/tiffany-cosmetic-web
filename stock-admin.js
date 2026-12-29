@@ -96,7 +96,7 @@
     const orden = { agotado: 0, oculto: 0, contar: 1, bajo: 1, ok: 2, sin: 3 };
     const lista = (products || [])
       .filter(p => filtro.tipo === "todos" || estadoDe(p) === filtro.tipo || (filtro.tipo === "agotado" && estadoDe(p) === "oculto"))
-      .filter(p => !t || (nombre(p) + " " + categoria(p)).toLowerCase().includes(t))
+      .filter(p => !t || window.coincideBusqueda(nombre(p) + " " + categoria(p), t))
       .sort((a, b) => (orden[estadoDe(a)] - orden[estadoDe(b)]) || nombre(a).localeCompare(nombre(b), "es"));
 
     if (!lista.length) {

@@ -61,8 +61,8 @@
       if (filtro.hasta && dia > filtro.hasta) return false;
       if (t) {
         const texto = [o.id, o.nombre_cliente, telefonoDe(o), o.ciudad_cliente, o.direccion_cliente, o.metodo_pago,
-          itemsDe(o).map(i => i.titulo + " " + (i.variante || "")).join(" ")].join(" ").toLowerCase();
-        if (!texto.includes(t)) return false;
+          itemsDe(o).map(i => i.titulo + " " + (i.variante || "")).join(" ")].join(" ");
+        if (!window.coincideBusqueda(texto, t)) return false;
       }
       return true;
     });

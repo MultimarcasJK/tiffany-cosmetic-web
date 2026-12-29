@@ -94,7 +94,7 @@
   function vistaPersonal(activos) {
     const t = filtro.texto.trim().toLowerCase();
     const filas = empleados.filter(e => (filtro.estado === "todos" || (filtro.estado === "activos" ? e.activo !== false : e.activo === false))
-      && (!t || [e.nombre, e.cedula, e.cargo, e.telefono].join(" ").toLowerCase().includes(t)));
+      && (!t || window.coincideBusqueda([e.nombre, e.cedula, e.cargo, e.telefono].join(" "), t)));
     const chip = (v, txt) => `<button type="button" data-nom-estado="${v}" class="px-3 py-1.5 rounded-lg font-bold ${filtro.estado === v ? "bg-[#ca305a] text-white" : "text-stone-600 hover:bg-stone-100"}">${txt}</button>`;
     const badgeF = { semanal: "bg-amber-50 text-amber-800 border-amber-200", quincenal: "bg-sky-50 text-sky-800 border-sky-200", mensual: "bg-violet-50 text-violet-800 border-violet-200" };
     return `

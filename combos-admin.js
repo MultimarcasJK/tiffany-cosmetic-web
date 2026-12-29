@@ -120,7 +120,7 @@
     const inp = document.getElementById("comboBuscar");
     const txt = inp.value.trim().toLowerCase();
     if (!txt) return;
-    const p = lista().find(x => nombre(x).toLowerCase() === txt) || lista().find(x => nombre(x).toLowerCase().includes(txt));
+    const p = lista().find(x => window.textoPlano(nombre(x)) === window.textoPlano(txt)) || lista().find(x => window.coincideBusqueda(nombre(x), txt));
     if (!p) { alert("No encontré ese producto. Escríbelo como sale en la lista."); return; }
     if (String(p.id) === String(comboEditando)) { alert("Un combo no puede llevarse a sí mismo."); return; }
     if (esCombo(p.id)) { alert("Ese producto también es un combo. Agrega mejor los productos sueltos que trae."); return; }

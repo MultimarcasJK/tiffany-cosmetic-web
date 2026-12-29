@@ -176,7 +176,7 @@
       .filter(e => (!libroF.desde || e.dia >= libroF.desde) && (!libroF.hasta || e.dia <= libroF.hasta)
         && (!libroF.cuenta || (libroF.cuenta === "sin" ? e.cuenta == null : String(e.cuenta) === libroF.cuenta))
         && (!libroF.op || e.op === libroF.op)
-        && (!t || [e.op, e.concepto, e.detalle, e.ref].join(" ").toLowerCase().includes(t)))
+        && (!t || window.coincideBusqueda([e.op, e.concepto, e.detalle, e.ref].join(" "), t)))
       .sort((a, b) => (a.dia > b.dia ? -1 : a.dia < b.dia ? 1 : (b.hora || "").localeCompare(a.hora || "") || b.orden - a.orden));
   }
 

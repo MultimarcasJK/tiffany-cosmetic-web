@@ -121,7 +121,7 @@
     const t = plano(filtro.texto.trim());
     const filas = compras
       .filter(c => (filtro.estado === "debe" ? debe(c) > 0 : filtro.estado === "anulada" ? c.estado === "anulada" : c.estado === "activa"))
-      .filter(c => !t || plano([proveedorDe(c), c.factura, c.nota, "#" + c.id, ...(c.compra_items || []).map(i => i.titulo)].join(" ")).includes(t));
+      .filter(c => !t || window.coincideBusqueda([proveedorDe(c), c.factura, c.nota, "#" + c.id, ...(c.compra_items || []).map(i => i.titulo)].join(" "), t));
     cont.innerHTML = filas.length ? filas.map(c => {
       const its = c.compra_items || [], uds = its.reduce((a, i) => a + i.cantidad, 0);
       return `
@@ -266,7 +266,7 @@
     box.classList.toggle("hidden", !t);
     if (!t) { box.innerHTML = ""; return; }
     const palabras = t.split(/\s+/);
-    const res = lista().filter(p => { const n = plano([nombreProd(p), p.marca, p.categoria].join(" ")); return palabras.every(w => n.includes(w)); });
+    const res = lista().filter(p => window.coincideBusqueda([nombreProd(p), p.marca, p.categoria].join(" "), t));
     box.innerHTML = res.length ? res.slice(0, 8).map(p => {
       const s = stockDe(p.id), ya = borrador.items.some(i => String(i.id) === String(p.id));
       return `<button type="button" data-compra-agregar="${esc(p.id)}" class="w-full text-left px-3 py-2.5 hover:bg-[#fdf3f8] flex justify-between gap-2"><span class="font-semibold text-stone-800">${esc(nombreProd(p))}</span><span class="text-stone-400 whitespace-nowrap">${ya ? "ya agregado" : s === undefined ? "sin control" : "hay " + s}</span></button>`;

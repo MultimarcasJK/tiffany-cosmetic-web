@@ -90,7 +90,7 @@
     const t = filtro.texto.trim().toLowerCase();
     const ahora = Date.now();
     const filas = lista().filter(o => saldoDe(o) > 0.009)
-      .filter(o => !t || [o.id, o.nombre_cliente, telefonoDe(o), o.ciudad_cliente].join(" ").toLowerCase().includes(t))
+      .filter(o => !t || window.coincideBusqueda([o.id, o.nombre_cliente, telefonoDe(o), o.ciudad_cliente].join(" "), t))
       .sort((a, b) => fechaDe(a) - fechaDe(b));
     if (!filas.length) return `<p class="py-8 text-center text-stone-400 text-xs">🎉 No hay saldos pendientes.</p>`;
     return `
@@ -131,7 +131,7 @@
       const d = iso(new Date(p.fecha));
       if (filtro.desde && d < filtro.desde) return false;
       if (filtro.hasta && d > filtro.hasta) return false;
-      if (t && ![p.pedido_id, nombres[p.pedido_id], p.metodo, p.referencia, p.nota].join(" ").toLowerCase().includes(t)) return false;
+      if (t && !window.coincideBusqueda([p.pedido_id, nombres[p.pedido_id], p.metodo, p.referencia, p.nota].join(" "), t)) return false;
       return true;
     });
     const total = filas.reduce((s, p) => s + (parseFloat(p.monto) || 0), 0);

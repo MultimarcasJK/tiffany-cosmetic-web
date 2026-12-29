@@ -106,7 +106,7 @@
     const t = filtro.texto.trim().toLowerCase();
     let lista = filas.filter(({ c }) => {
       if (filtro.tipo && (c.tipo || "detal") !== filtro.tipo) return false;
-      if (t && ![c.nombre, c.telefono, telefonoBonito(c.telefono), c.ciudad].join(" ").toLowerCase().includes(t)) return false;
+      if (t && !window.coincideBusqueda([c.nombre, c.telefono, telefonoBonito(c.telefono), c.ciudad].join(" "), t)) return false;
       return true;
     });
     const orden = {

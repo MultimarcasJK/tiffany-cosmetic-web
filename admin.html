@@ -2,6 +2,16 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8">
+  <script>
+    // Búsqueda flexible: ignora tildes, mayúsculas, puntos, comas y signos; las palabras pueden ir en cualquier orden
+    window.textoPlano = (s) => String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+      .replace(/['´`’.]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+    window.coincideBusqueda = (texto, buscado) => {
+      const q = window.textoPlano(buscado); if (!q) return true;
+      const t = window.textoPlano(texto), tj = t.replace(/ /g, "");
+      return q.split(" ").every(w => t.includes(w) || tj.includes(w));
+    };
+  </script>
   <meta name="robots" content="noindex, nofollow">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Panel de Administración | Tiffany Cosmetic</title>
@@ -1198,19 +1208,19 @@
   <script src="products-data.js"></script>
   <script src="envio.js?v=20261229-1"></script>
   <script src="envios-admin.js?v=20261229-1"></script>
-  <script src="pedidos-admin.js?v=20261229-2"></script>
-  <script src="clientes-admin.js?v=20261215-2"></script>
+  <script src="pedidos-admin.js?v=20261229-1"></script>
+  <script src="clientes-admin.js?v=20261229-1"></script>
   <script src="sistema-panel.js?v=20261214-13"></script>
-  <script src="combos-admin.js?v=20261228-1"></script>
-  <script src="stock-admin.js?v=20261226-2"></script>
-  <script src="cobros-admin.js?v=20261229-2"></script>
+  <script src="combos-admin.js?v=20261229-1"></script>
+  <script src="stock-admin.js?v=20261229-1"></script>
+  <script src="cobros-admin.js?v=20261229-1"></script>
   <script src="xlsx-mini.js?v=20261214-13"></script>
   <script src="reportes-admin.js?v=20261229-1"></script>
-  <script src="cuentas-admin.js?v=20261229-2"></script>
-  <script src="compras-admin.js?v=20261226-4"></script>
-  <script src="nomina-admin.js?v=20261226-1"></script>
+  <script src="cuentas-admin.js?v=20261229-1"></script>
+  <script src="compras-admin.js?v=20261229-1"></script>
+  <script src="nomina-admin.js?v=20261229-1"></script>
   <script src="cierre-admin.js?v=20261215-2"></script>
-  <script src="contabilidad-admin.js?v=20261226-1"></script>
+  <script src="contabilidad-admin.js?v=20261229-1"></script>
   <script>
     // App instalable "Tiffany Sistema" en PC y celular
     (function () {
@@ -1490,11 +1500,7 @@
         if (currentStatusFilter === 'hidden' && !isAgotado) return false;
 
         if (!filterQuery) return true;
-        const q = filterQuery.toLowerCase();
-        const title = (p.titulo || p.title || "").toLowerCase();
-        const cat = (p.categoria || p.category || "").toLowerCase();
-        const marca = (p.marca || "").toLowerCase();
-        return title.includes(q) || cat.includes(q) || marca.includes(q);
+        return window.coincideBusqueda([p.titulo || p.title, p.categoria || p.category, p.marca].join(" "), filterQuery);
       });
 
       const totalBadge = document.getElementById("productTotalBadge");
@@ -1771,7 +1777,7 @@
         const vCount = vAromas.length || 19;
 
         // 1. Cremas Valquin (Siempre destacada arriba si coincide o si no hay búsqueda)
-        if (!q || "cremas corporales valquin aromas".includes(q)) {
+        if (!q || window.coincideBusqueda("cremas corporales valquin aromas", q)) {
           html += `
             <div onclick="openValquinFromSelector()" class="p-3 rounded-2xl border-2 border-pink-300 bg-pink-50/70 hover:bg-pink-100/70 cursor-pointer flex items-center justify-between transition-all shadow-xs mb-2">
               <div class="flex items-center gap-3 min-w-0">
@@ -1797,7 +1803,7 @@
           const isValquin = title.includes("valquin");
           if (isValquin) return false;
           if (!q) return true;
-          return title.includes(q) || (p.categoria || "").toLowerCase().includes(q);
+          return window.coincideBusqueda(title + " " + (p.categoria || ""), q);
         });
 
         if (otherProducts.length === 0 && !html) {

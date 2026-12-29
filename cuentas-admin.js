@@ -477,7 +477,7 @@
     const t = est.texto.trim().toLowerCase();
     let filas = periodo.filter(e => (est.dir === "todos" || (est.dir === "entradas" ? e.monto > 0 : e.monto < 0))
       && (!est.op || e.op === est.op)
-      && (!t || [e.op, e.concepto, e.detalle, e.ref].join(" ").toLowerCase().includes(t)));
+      && (!t || window.coincideBusqueda([e.op, e.concepto, e.detalle, e.ref].join(" "), t)));
     if (est.orden === "desc") filas = filas.slice().reverse();
     return { c, d1, d2, saldoIni, entra: r2(entra), sale: r2(sale), saldoFin, periodo, filas, ops: [...new Set(todas.map(e => e.op))] };
   }

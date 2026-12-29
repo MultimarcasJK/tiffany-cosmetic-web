@@ -247,7 +247,7 @@
     ];
     const pasaEstado = (estados.find(e => e[0] === filtroCostos.estado) || estados[0])[3];
     const categorias = [...new Set((products || []).map(cat).filter(Boolean))].sort((a, b) => a.localeCompare(b, "es"));
-    const base = (products || []).filter(p => (!t || (nombreProd(p) + " " + cat(p)).toLowerCase().includes(t)) && (!filtroCostos.categoria || cat(p) === filtroCostos.categoria));
+    const base = (products || []).filter(p => (!t || window.coincideBusqueda(nombreProd(p) + " " + cat(p), t)) && (!filtroCostos.categoria || cat(p) === filtroCostos.categoria));
     const prods = base.filter(p => pasaEstado(p) || fijados.has(String(p.id)))
       .sort((a, b) => nombreProd(a).localeCompare(nombreProd(b), "es")); // orden fijo: el producto no se mueve al poner su costo
     const conCosto = (products || []).filter(p => costos[p.id] !== undefined).length;
